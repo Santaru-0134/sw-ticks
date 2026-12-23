@@ -1,0 +1,250 @@
+// Standalone browser script, also used directly by the Node tests.
+const SwTicks = (() => {
+  'use strict';
+
+  // Public ATB values use thousandths of a percentage point. Accumulate in
+  // hundredths of that unit to retain fractional SPD exactly, even in RTA.
+  const FULL = 100_000;
+  const SCALE = 100;
+  const RATES = Object.freeze({ normal: 70, rta: 15, raid: 45 });
+  const MAX_PLUS = 500;
+  const MAX_UNITS = 6;
+  const CHILLING = 20711;
+  // Will + Shield give an estimated 39.6 SPD before the combat-speed ceil.
+  const CHILLING_SPD_PER_BUFF = 19.8;
+
+  function rate(mode) {
+    if (!Object.hasOwn(RATES, mode)) throw new RangeError('Неизвестный режим');
+    return RATES[mode];
+  }
+
+  function integer(value, low, high, field) {
+    if (!Number.isSafeInteger(value) || value < low || value > high) {
+      throw new RangeError(`${field} — целое число от ${low} до ${high}`);
+    }
+    return value;
+  }
+
+  function hundredths(value, min, max, field) {
+    const n = Math.round(value * 100);
+    if (!Number.isFinite(value) || value < min || value > max || value !== n / 100) {
+      throw new RangeError(`${field} — от ${min} до ${max}%, до двух знаков после запятой`);
+    }
+    return n;
+  }
+
+  // An explicit zero excludes this monster from the team's leader bonus.
+  function leaderBonus(unit, team = {}) {
+    return unit.leadOverride ?? team.lead ?? 0;
+  }
+
+  // "plus" is the green stat as displayed, including the rounded Swift bonus.
+  function speedParts(unit, team = {}) {
+    const { base, plus, swift = false } = unit;
+    const { tower = 0 } = team;
+    integer(base, 1, 300, 'База');
+    integer(plus, 0, MAX_PLUS, '+SPD');
+    if (typeof swift !== 'boolean') throw new TypeError('Укажите, есть ли Swift');
+    const leadBP = hundredths(leaderBonus(unit, team), 0, 100, 'Лидер');
+    const towerBP = hundredths(tower, 0, 15, 'Тотем');
+    const displayedSwift = swift ? Math.ceil(base / 4) : 0;
+    const flat = plus - displayedSwift;
+    if (flat < 0) throw new RangeError(`Для Swift при базе ${base} нужно хотя бы +${displayedSwift} SPD`);
+    // Keep base scaling exact until the single final round-up.
+    const scaled = base * (10_000 + leadBP + towerBP + (swift ? 2500 : 0));
+    const raw = (scaled + flat * 10_000) / 10_000;
+    return { displayedSwift, flat, raw, speed: Math.ceil(raw) };
+  }
+
+  function minSpeed(mode, ticks) {
+    integer(ticks, 1, 100_000, 'Число тиков');
+    return Math.ceil(FULL / (rate(mode) * ticks));
+  }
+
+  function speedBuff(speed, artifact = 0) {
+    integer(artifact, 0, 100, 'Усиление баффа SPD');
+    // Apply the combined SPD UP effect to the buff, not to the total SPD.
+    const buffPercent = Math.floor(30 * (100 + artifact) / 100);
+    return { buffPercent, buffedSpeed: speed * (100 + buffPercent) / 100 };
+  }
+
+  function chillingState(unit, parts) {
+    if (unit.monsterId !== CHILLING || !unit.chilling || unit.chilling === 'off') return null;
+    if (!['none', 'will', 'shield', 'both'].includes(unit.chilling)) {
+      throw new RangeError('Проверь параметры пассивки Chilling');
+    }
+    const will = unit.chilling === 'will' || unit.chilling === 'both';
+    const shield = unit.chilling === 'shield' || unit.chilling === 'both';
+    const raw = Math.round(parts.raw * 10000);
+    const perBuff = Math.round(CHILLING_SPD_PER_BUFF * 10000);
+    const speeds = Array.from({ length: 5 }, (_, n) => Math.ceil((raw + n * perBuff) / 10000));
+    return { will, shield, initial: Number(will) + Number(shield), bonus: CHILLING_SPD_PER_BUFF, speeds };
+  }
+
+  function prepare({ mode, teams }) {
+    const gain = rate(mode);
+    if (!Array.isArray(teams) || teams.length !== 2) throw new RangeError('Нужно задать две стороны');
+    const units = teams.flatMap((team, side) => {
+      if (!Array.isArray(team.units) || team.units.length > MAX_UNITS) {
+        throw new RangeError(`На каждой стороне может быть до ${MAX_UNITS} монстров`);
+      }
+      return team.units.map((unit, slot) => {
+        const parts = speedParts(unit, team);
+        const passive = chillingState(unit, parts);
+        const step = parts.speed * gain;
+        const boostATB = hundredths(unit.boost ?? 0, -100, 100, 'Изменение шкалы хода') * 10;
+        const buff = speedBuff(parts.speed, unit.artifact);
+        const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность баффа SPD');
+        const buffSelf = unit.buffSelf ?? false;
+        if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель баффа SPD');
+        return { ...unit, ...parts, ...buff, buffTurns, buffSelf, side, slot, step, boostATB, passive,
+          soloTicks: Math.ceil(FULL / step), readyAt: null, actedAt: null };
+      });
+    });
+    if (!units.length) throw new RangeError('Добавьте монстра');
+    return units;
+  }
+
+  function frameSpeed(unit, frame, i) {
+    const speed = unit.passive ? unit.passive.speeds[frame.stacks[i]] : unit.speed;
+    return speed * (frame.remaining[i] ? 100 + unit.buffPercent : 100) / 100;
+  }
+
+  // Input order is the fallback priority for equal ATB. Never sort in place.
+  function chooseActor(bars) {
+    let actor = -1;
+    for (let i = 0; i < bars.length; i++) {
+      if (bars[i] >= FULL * SCALE && (actor === -1 || bars[i] > bars[actor])) actor = i;
+    }
+    return actor;
+  }
+
+  function simulate(config, turnCount = 16) {
+    integer(turnCount, 1, 32, 'Число ходов');
+    const units = prepare(config);
+    const gain = rate(config.mode);
+    const bars = units.map(() => 0);
+    const remaining = units.map(() => 0);
+    const stacks = units.map(u => u.passive?.initial ?? 0);
+    const turnsTaken = units.map(() => 0);
+    const crit = units.map(() => 0);
+    const snapshot = (tick, actor) => ({
+      tick, actor, bars: bars.map(value => value / SCALE), remaining: remaining.slice(),
+      stacks: stacks.slice(),
+      boost: 0, cast: 0, tie: false,
+    });
+    const frames = [snapshot(0, -1)];
+    const turns = [];
+
+    while (turns.length < turnCount) {
+      const tick = frames.length;
+      for (let i = 0; i < units.length; i++) {
+        const multiplier = SCALE + (remaining[i] ? units[i].buffPercent : 0);
+        const step = units[i].passive ? units[i].passive.speeds[stacks[i]] * gain : units[i].step;
+        bars[i] += step * multiplier;
+        if (bars[i] >= FULL * SCALE) units[i].readyAt ??= tick;
+      }
+      const actor = chooseActor(bars);
+      const frame = snapshot(tick, actor);
+      frames.push(frame);
+      if (actor === -1) continue;
+
+      frame.tie = bars.some((value, i) => i !== actor && value === bars[actor]);
+      const unit = units[actor];
+      if (unit.actedAt === null) {
+        frame.boost = unit.boostATB;
+        frame.cast = unit.buffTurns;
+      }
+      unit.actedAt ??= tick;
+      turns.push(frame);
+
+      // Spend the actor's old buff before resolving this turn's effects.
+      // Newly applied SPD changes the next tick, never the current ATB.
+      bars[actor] = 0;
+      turnsTaken[actor]++;
+      if (remaining[actor]) remaining[actor]--;
+      if (crit[actor]) crit[actor]--;
+      if (frame.boost || frame.cast) {
+        // The signed ATB effect and SPD buff can target opposite sides.
+        // Resolve pushback against the full bar before the next tick.
+        const targetSide = frame.boost < 0 ? 1 - unit.side : unit.side;
+        for (let i = 0; i < units.length; i++) {
+          if (units[i].side === targetSide) {
+            bars[i] = Math.max(0, bars[i] + frame.boost * SCALE);
+          }
+          if (frame.cast && units[i].side === unit.side && (!unit.buffSelf || i === actor)) {
+            remaining[i] = Math.max(remaining[i], frame.cast);
+            // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
+            if (unit.monsterId === CHILLING && !unit.buffSelf && frame.cast === 2) crit[i] = 2;
+          }
+        }
+      }
+      for (let i = 0; i < units.length; i++) {
+        const passive = units[i].passive;
+        if (!passive || units[i].side !== unit.side) continue;
+        stacks[i] = Number(passive.will && turnsTaken[i] === 0)
+          + Number(passive.shield && turnsTaken[i] < 3)
+          + Number(remaining[i] > 0) + Number(crit[i] > 0);
+      }
+    }
+    return { units, frames, turns };
+  }
+
+  // Can the closest unplayed ally beat the first opponent, without a tie
+  // or a change to any previous move? A bigger increase could jump the opener.
+  function opening(config, { units, frames, turns }) {
+    const team = units.filter(u => u.side === 0);
+    if (!team.length || team.length === units.length) return { status: 'solo' };
+    const position = turns.findIndex(f => units[f.actor].side === 1);
+    const enemy = turns[position];
+    const prior = enemy ? turns.slice(0, position) : turns;
+    const moved = new Set(prior.map(f => f.actor));
+    const pending = units.map((_, i) => i).filter(i => units[i].side === 0 && !moved.has(i));
+    if (!pending.length) {
+      const lastAlly = Math.max(...team.map(u => u.actedAt));
+      const reliesOnTie = prior.some(f => f.tick <= lastAlly && f.tie &&
+        units.some((u, i) => u.side === 1 && f.bars[i] === f.bars[f.actor]));
+      return { status: reliesOnTie ? 'tie' : 'clear' };
+    }
+    if (!enemy) return { status: 'unknown' };
+
+    const ally = pending.reduce((a, b) => enemy.bars[b] > enemy.bars[a] ? b : a);
+    const scaledGap = Math.round((enemy.bars[enemy.actor] - enemy.bars[ally]) * SCALE);
+    const gap = scaledGap / SCALE;
+    // The pending ally has never reset. One extra rune SPD contributes more
+    // on exactly the ticks where this recipient already had the speed buff.
+    let weight = enemy.tick * SCALE;
+    for (let t = 1; t <= enemy.tick; t++) {
+      if (frames[t].remaining[ally]) weight += units[ally].buffPercent;
+    }
+    const gainPerSpeed = rate(config.mode) * weight;
+    const increase = Math.floor(scaledGap / gainPerSpeed) + 1;
+    const result = { status: 'cut', position, enemy, ally, gap, increase: null };
+    if (units[ally].plus + increase > MAX_PLUS) return result;
+
+    const trial = structuredClone(config);
+    trial.teams[0].units[units[ally].slot].plus += increase;
+    const check = simulate(trial, position + 1).turns;
+    const unchanged = check.slice(0, position).every((f, i) =>
+      f.tick === turns[i].tick && f.actor === turns[i].actor);
+    if (unchanged && check[position].actor === ally && !check[position].tie) {
+      result.increase = increase;
+      // Keep recommending a strict lead, but flag a verified, cheaper tie.
+      if (increase > 1 && scaledGap % gainPerSpeed === 0) {
+        trial.teams[0].units[units[ally].slot].plus--;
+        const tied = simulate(trial, position + 1).turns;
+        const last = tied[position];
+        if (last.tick === enemy.tick && last.actor === ally && last.bars[ally] === last.bars[enemy.actor] &&
+            tied.slice(0, position).every((f, i) => f.tick === turns[i].tick && f.actor === turns[i].actor)) {
+          result.tieIncrease = increase - 1;
+        }
+      }
+    }
+    return result;
+  }
+
+  return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING,
+    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, simulate, opening });
+})();
+
+if (typeof module !== 'undefined') module.exports = SwTicks;

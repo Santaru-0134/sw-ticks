@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>SW Ticks — калькулятор тиков Summoners War</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="monsters.js"></script>
+  <script defer src="names-ru.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="picker.js"></script>
+  <script defer src="example.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.2 12.4 12 13 12 14m0 3h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-5m0-4h.01"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.5 8M3 4v6h6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18m-18 5h18M10 4v16"/></symbol>
+    <symbol id="i-sword" viewBox="0 0 24 24"><path d="m3 3 4 1 12 12-3 3L4 7zM14 20l6-6m-2.5 3.5L21 21M3 21l3.5-3.5m-2.5-3.5 6 6m-2-2 2-2m4-8 4-4 3-1-1 4-4 4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8.5 3.5v5c0 5.3-3.4 9-8.5 11.5-5.1-2.5-8.5-6.2-8.5-11.5v-5zM12 6v11"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3.5" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10 4a2.3 2.3 0 0 1 4 0l8 14a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3zM12 9v4m0 4h.01"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m7-7-7 7-7-7"/></symbol>
+    <symbol id="i-remove" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M5 16 2 6l6 4 4-7 4 7 6-4-3 10zM6 20h12"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 13h1m1-5 1 1m3-3v1"/></symbol>
+    <symbol id="i-chain" viewBox="0 0 24 24"><path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 1 0 0 6h12m-3-3 3 3-3 3"/><circle cx="4" cy="5" r="1.5"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 5h16M4 12h9M4 19h13" stroke-width="3"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="m6 4 13 8-13 8z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></symbol>
+  </svg>
+
+  <header class="mast"><div class="wrap">
+    <div class="brand"><img src="mark.svg" alt="" width="34" height="34"><b>SW Ticks</b><span>Summoners War</span></div>
+    <nav aria-label="Справочная информация">
+      <button data-action="thresholds"><svg class="icon"><use href="#i-grid"/></svg>Пороги SPD</button>
+      <button data-action="help"><svg class="icon"><use href="#i-help"/></svg>Справка</button>
+    </nav>
+  </div></header>
+
+  <main class="wrap">
+    <div class="heading" id="settings">
+      <h1>Калькулятор тиков</h1>
+      <div id="modes" role="group" aria-label="Режим боя и доля SPD за тик">
+        <button data-mode="normal" aria-pressed="true">Арена и осада <span>7%</span></button>
+        <button data-mode="rta" aria-pressed="false">RTA <span>1,5%</span></button>
+        <button data-mode="raid" aria-pressed="false">Рейд <span>4,5%</span></button>
+      </div>
+    </div>
+    <noscript>Для расчёта включите JavaScript в браузере.</noscript>
+    <nav class="jump" aria-label="Перейти к разделу">
+      <a href="#settings"><svg class="icon"><use href="#i-up"/></svg>Команды</a>
+      <span id="summary"></span>
+      <a href="#results">Ходы<svg class="icon"><use href="#i-down"/></svg></a>
+    </nav>
+    <div class="layout">
+      <section class="setup" aria-label="Параметры команд">
+        <div id="teams"></div>
+        <div class="tools">
+          <button data-action="reset" title="Проверка пассивки Chilling, баффа SPD и изменения шкалы хода"><svg class="icon"><use href="#i-reset"/></svg>Примеры</button>
+          <button data-action="clear"><svg class="icon"><use href="#i-remove"/></svg>Очистить</button>
+        </div>
+        <div class="aside"><svg class="icon"><use href="#i-info"/></svg><div>
+          <p>В <b class="green">+SPD</b> впиши зелёное число из игры. Бонус Swift уже в него входит.</p>
+        </div></div>
+      </section>
+      <section id="results" aria-label="Результат расчёта">
+        <div id="error" class="card" role="alert" hidden></div>
+        <div id="output">
+          <div class="card order">
+            <div class="panel-top">
+              <h2>Порядок ходов</h2>
+              <div class="stepper">
+                <button data-action="back" aria-label="Предыдущие четыре хода"><svg class="icon"><use href="#i-left"/></svg></button>
+                <span id="page"></span>
+                <button data-action="forward" aria-label="Следующие четыре хода"><svg class="icon"><use href="#i-right"/></svg></button>
+              </div>
+            </div>
+            <div id="turns"></div>
+            <div id="advice" aria-live="polite"></div>
+          </div>
+          <div class="card chart">
+            <div class="panel-top">
+              <h2>Шкала хода <span>ATB</span></h2>
+              <div class="stepper">
+                <button data-action="prev" aria-label="Предыдущий тик"><svg class="icon"><use href="#i-left"/></svg></button>
+                <span id="tick"></span>
+                <button data-action="next" aria-label="Следующий тик"><svg class="icon"><use href="#i-right"/></svg></button>
+              </div>
+            </div>
+            <input id="scrub" aria-label="Выбрать тик" type="range" min="0" max="1" value="0" step="1">
+            <div id="bars"></div>
+            <p id="caption" aria-live="polite"></p>
+            <button data-action="table" class="table-button"><svg class="icon"><use href="#i-grid"/></svg>Таблица по тикам<svg class="icon"><use href="#i-right"/></svg></button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer><span>SW Ticks · v0.9</span></footer>
+  </main>
+
+  <dialog id="picker" aria-labelledby="picker-title">
+    <div class="dialog-top">
+      <h2 id="picker-title">Выбрать монстра</h2>
+      <button id="cancel-pick" aria-label="Закрыть выбор"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="picker-filters">
+      <label class="find-monster">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="query" type="search" role="combobox" aria-label="Поиск монстра на русском или английском" placeholder="Имя или семейство · RU / EN" maxlength="60"
+          autocomplete="off" spellcheck="false" aria-expanded="true" aria-controls="catalog-list" aria-autocomplete="list" autofocus>
+      </label>
+      <div id="elements" role="group" aria-label="Стихия"></div>
+      <div class="picker-status">
+        <span id="matches" aria-live="polite"></span>
+        <select id="form-filter" aria-label="Пробуждение">
+          <option value="">Все формы</option>
+          <option value="2">Второе пробуждение · 2A</option>
+          <option value="1">Пробуждённые · 1A</option>
+          <option value="0">Базовые</option>
+        </select>
+      </div>
+    </div>
+    <div class="picker-scroll">
+      <div id="catalog-list" role="listbox" aria-label="Монстры"></div>
+      <p id="no-matches" hidden>Ничего не найдено. Проверь имя, сбрось фильтры или добавь монстра вручную.</p>
+      <button id="more-results">Показать ещё</button>
+    </div>
+    <div class="picker-foot">
+      <span id="pick-note"></span>
+      <button id="custom-unit"><svg class="icon"><use href="#i-edit"/></svg>Ввести вручную</button>
+    </div>
+    <form id="manual">
+      <label>Имя<input id="custom-name" type="text" required maxlength="60" autocomplete="off"></label>
+      <label>Базовая SPD<input id="custom-base" type="number" min="1" max="300" required inputmode="numeric"></label>
+      <div class="actions">
+        <button id="back-to-list" type="button">К списку</button>
+        <button type="submit" class="primary">Выбрать</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-top">
+      <h2 id="dialog-title"></h2>
+      <button data-action="close" aria-label="Закрыть" autofocus><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="content"></div>
+  </dialog>
+  <template id="help">
+    <h3>Как ввести параметры</h3>
+    <p>Нажми на имя или портрет для замены, либо «Добавить монстра» для нового слота. Поиск понимает русские и английские имена и семейства. Попробуй «Калиса», «Kabilla» или «Фурия света». Уточнить поиск можно по стихии и пробуждению.</p>
+    <p>Введи зелёное число из игры в «+SPD». Кнопки «−» и «+» меняют его на единицу. В поле ввода работают стрелки ↓ и ↑. Если надет Swift, поставь галочку.</p>
+    <p>Нажми «Эффекты» у монстра, чтобы настроить базовую SPD, изменение шкалы хода, бафф скорости, артефакты и пассивку Chilling. При замене монстра сохраняются +SPD, Swift и артефакты. База подставляется из каталога, эффекты навыков сбрасываются.</p>
+    <p>Выбери общий бонус лидера в шапке команды. Тотем всегда даёт обеим сторонам 15% скорости.</p>
+    <p>Если лидерка не подходит монстру, открой у него «Эффекты» → «Лидер» и выбери «Без лидерки (0%)». Можно задать свой процент вместо общего. «Как у команды» вернёт общий бонус и будет учитывать его изменения.</p>
+    <p>Swift даёт 25% базы. В зелёном числе этот бонус уже округлён вверх. Мы убираем округлённый бонус, затем складываем все проценты от базы, добавляем плоскую скорость с рун и округляем вверх один раз.</p>
+    <p>Нажми на боевую SPD или на «•••», чтобы увидеть расчёт, изменить приоритет или удалить монстра. Эффекты навыков и лидерский бонус задаются вручную.</p>
+    <h3>Изменение шкалы хода</h3>
+    <p>Укажи значение от −100 до +100% у монстра, который применяет навык. Например, 30 добавит 30 процентных пунктов ATB всей его команде, включая его самого. −50 снимет до 50 пунктов со шкалы каждого противника. Ноль отключает эффект.</p>
+    <p>Изменение срабатывает после первого хода монстра, до прироста на следующем тике. Шкала не опускается ниже нуля. Расчёт предполагает, что эффект прошёл по всем целям.</p>
+    <h3>Бафф SPD и артефакты</h3>
+    <p>У того, кто даёт бафф, выбери цель и длительность от 1 до 3 ходов. «Всем» ускоряет всю свою команду, «Себе» — только самого монстра. Бафф применяется один раз после его первого хода. Прирост ATB меняется со следующего тика. Изменение шкалы хода можно задать одновременно.</p>
+    <p>У каждого получателя укажи суммарный процент усиления SPD UP с обоих артефактов. Например, +24% усиливают стандартный бафф до 30 × 1,24 = 37,2%. Дробная часть процента отбрасывается. При 280 SPD получаем 280 × 1,37 = 383,6 SPD.</p>
+    <p>«С баффом» показывает скорость при активном баффе. Прочерк означает, что этому монстру никто не даёт бафф. На графике зелёная стрелка под шкалой отмечает тики с ускорением. Длительность уменьшается после каждого хода получателя. При повторном наложении сохраняется больший остаток ходов, сила баффов не складывается.</p>
+    <p>Последний корректный состав сохраняется на этом устройстве, если браузер разрешает локальное хранение.</p>
+    <h3>Пассивка Chilling</h3>
+    <p>Введи зелёную скорость из игры и укажи стартовые баффы. Калькулятор добавит по 19,8 SPD за каждый бафф до округления боевой скорости. Will и Shield вместе дают +39,6 SPD.</p>
+    <p>«Выкл.» отключает расчёт пассивки. «Без баффов» включает её с нулём эффектов на старте.</p>
+    <p>Will действует до первого хода, Shield — три хода. Предполагаем, что щит не разбит. «Всем · 2 хода» у Chilling считается его вторым навыком и даёт два эффекта — скорость и шанс критического удара. Другие источники баффов, кроме вручную заданного баффа SPD, не учитываются. «В бою» показывает скорость на старте, «С баффом» — на первом тике под баффом SPD.</p>
+    <h3>Как читать результат</h3>
+    <p>В начале боя шкалы пусты. На каждом тике к ATB прибавляется боевая SPD × 0,07 для арены, осады и обычного PvE, × 0,015 для RTA и × 0,045 для рейда. Например, 300 SPD на арене дают 21% за тик.</p>
+    <p>Ходит один монстр с наибольшей шкалой от 100%. Излишек у остальных сохраняется. Сначала шкала ходившего обнуляется, затем применяются эффекты его навыка.</p>
+    <p>При равенстве ATB в этой модели приоритет у верхней команды, затем у верхней строки внутри неё. В RTA первым укажи игрока с первым пиком. Спорные ничьи отмечены в расчёте.</p>
+    <p>Выбери ход или передвинь ползунок. Шкалы показаны перед действием. В таблице видны все тики до 16-го хода. Подсказка ищет прибавку для строгого обгона первого соперника с сохранением предыдущих ходов.</p>
+    <h3>Что пока не учитывается</h3>
+    <p>Остальные пассивки, замедление, снятие и кража баффов, сопротивление, иммунитет к снижению ATB, дополнительные ходы и повторное применение навыков одним монстром. Ограничения лидерки по стихии и режиму боя учитывай вручную. Для рейда и RTA меняется только размер тика.</p>
+    <h3>Данные</h3>
+    <p>Характеристики и портреты из <a href="https://swarfarm.com/" target="_blank" rel="noopener noreferrer">SWARFARM</a>. Русские названия сверены по <a href="https://www.libertysw.online/m" target="_blank" rel="noopener noreferrer">LibertySW</a>, <a href="https://www.swlens.io/ru/webapp/bestiary" target="_blank" rel="noopener noreferrer">SWLens</a> и <a href="https://t.me/s/summonersru" target="_blank" rel="noopener noreferrer">каналу Summoners War</a>. Персонажи и изображения принадлежат Com2uS и соответствующим правообладателям.</p>
+    <p class="sources">Описание механики в <a href="https://swgt.io/controllers/faq/view?faqEntryID=39" target="_blank" rel="noopener noreferrer">SWGT</a> и <a href="https://elliabot.neocities.org/game_mechanics/attack_bar/" target="_blank" rel="noopener noreferrer">Ellia’s Wiki</a>. Округление Swift и баффа SPD в <a href="https://swcalc.cz/game-mechanics" target="_blank" rel="noopener noreferrer">SWCalc</a>.</p>
+  </template>
+</body>
+</html>

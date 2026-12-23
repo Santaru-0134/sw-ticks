@@ -1,0 +1,686 @@
+(() => {
+  'use strict';
+  const { FULL, RATES, MAX_UNITS, MAX_PLUS, CHILLING,
+    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, simulate, opening } = SwTicks;
+  const $ = selector => document.querySelector(selector);
+  const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  const escape = s => String(s).replace(/[&<>"']/g, char =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+  const fmt = n => Number(n.toFixed(5)).toString().replace('.', ',');
+  const percent = n => fmt(n / 1000) + '%';
+  const signedPercent = n => (n < 0 ? '−' : '+') + fmt(Math.abs(n)) + '%';
+  const atbTitle = 'Изменение шкалы хода';
+  const atbHint = 'На первом ходу плюс увеличивает шкалы всей своей команды, минус уменьшает шкалы всех противников.';
+  const duration = turns => turns === 1 ? '1 ход' : turns + ' хода';
+  const label = u => u.name.trim() || `Монстр ${u.side + 1}.${u.slot + 1}`;
+  const name = u => escape(label(u));
+  const key = 'sw-ticks.battle.v1';
+  const dialog = $('#dialog');
+  const pageSize = 4;
+  const expanded = new WeakSet();
+  let config = restore();
+  let run, insight, selectedUnit;
+  let page = 0, selectedTurn = null, selectedTick = null;
+
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (saved && saved.teams.every(t => t.units.every(u => typeof u.name === 'string'))) {
+        delete saved.chillingRate; // v0.4–0.5 stored a selectable estimate.
+        // Versions through 0.8 allowed a different totem bonus per team.
+        for (const team of saved.teams) team.tower = 15;
+        if (saved.teams.some(t => t.units.length)) simulate(saved, 1);
+        for (const team of saved.teams) {
+          for (const u of team.units) {
+            if ('monsterId' in u) continue;
+            // Version 0.1 saved only a name and a manually entered base.
+            const exact = SwCatalog.search(u.name).filter(m =>
+              m.name.toLowerCase() === u.name.trim().toLowerCase() && m.speed === u.base);
+            u.monsterId = exact.length === 1 ? exact[0].id : null;
+          }
+        }
+        return saved;
+      }
+    } catch { /* Local storage may be unavailable on file URLs. */ }
+    return exampleBattle();
+  }
+
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(config)); } catch { /* Offline use is optional. */ }
+  }
+
+  function emblem(u) {
+    const m = SwCatalog.byId.get(u.monsterId);
+    if (m) return MonsterPicker.portrait(m);
+    return `<span aria-hidden="true" class="emblem neutral">${escape(Array.from(label(u))[0].toUpperCase())}</span>`;
+  }
+
+  function pick(side, slot) {
+    const units = config.teams[side].units;
+    if (slot >= MAX_UNITS) return;
+    MonsterPicker.open(units[slot], chosen => {
+      if (!chosen.name) chosen.name = (side ? 'Враг ' : 'Монстр ') + (slot + 1);
+      const current = units[slot];
+      const same = current && current.monsterId === chosen.monsterId;
+      units[slot] = {
+        ...chosen, artifact: current?.artifact ?? 0,
+        buffTurns: same ? current.buffTurns ?? 0 : 0, buffSelf: Boolean(same && current.buffSelf),
+      };
+      if (same && current.leadOverride != null && (chosen.monsterId || current.name === chosen.name)) {
+        units[slot].leadOverride = current.leadOverride;
+      }
+      if (same && chosen.monsterId === CHILLING) units[slot].chilling = current.chilling;
+      if (expanded.has(current)) expanded.add(units[slot]);
+      render();
+      $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`).focus({preventScroll:true});
+    });
+  }
+
+  const fields = {
+    base: ['База', 1, 300], plus: ['+SPD', 0, MAX_PLUS],
+    lead: ['Лидер', 0, 100, true], boost: [atbTitle, -100, 100, true],
+    artifact: ['Артефакты SPD UP, %', 0, 100],
+  };
+
+  // SWGT speed calculator presets. The leader list also matches the
+  // distinct Attack Speed leader skills in the SWARFARM catalog.
+  const leaderChoices = [0, 10, 15, 16, 17, 19, 20, 21, 23, 24, 28, 30, 33];
+
+  function leaderOptions(current, individual = false) {
+    // Older versions accepted free-form percentages. Keep the saved value exact.
+    const values = Number.isFinite(current) && !leaderChoices.includes(current)
+      ? [...leaderChoices, current].sort((a, b) => a - b) : leaderChoices;
+    return values.map(n => {
+      const label = individual && n === 0 ? 'Без лидерки (0%)' : fmt(n) + '%';
+      return `<option value="${n}"${n === current ? ' selected' : ''}>${label}</option>`;
+    }).join('');
+  }
+
+  function leaderSelect(value, context) {
+    const [label, min, max] = fields.lead;
+    const current = Number.isFinite(value) && value >= min && value <= max ? value : 0;
+    return `<label title="Общий бонус скорости. У отдельного монстра его можно изменить в «Эффектах»">${label}
+      <span class="bonus-select">
+        <select data-field="lead" aria-label="${label}, ${context}">${leaderOptions(current)}</select>
+        ${icon('chevron')}
+      </span>
+    </label>`;
+  }
+
+  function unitLeaderSelect(u, context) {
+    return `<label title="Какой бонус скорости получает этот монстр">Лидер
+      <select data-field="leadOverride" aria-label="Лидер для ${escape(u.name)}, ${context}">
+        <option value="team">Как у команды</option>
+        ${leaderOptions(u.leadOverride, true)}
+      </select>
+    </label>`;
+  }
+
+  function field(key, value, context) {
+    const [title, min,,decimal] = fields[key];
+    // Decimal keypads on some phones have no minus key.
+    const inputMode = min < 0 ? 'text' : decimal ? 'decimal' : 'numeric';
+    const suffix = ['boost','artifact'].includes(key) ? '<span>%</span>' : '';
+    return `<label class="number ${key}">
+      <input type="text" inputmode="${inputMode}" autocomplete="off"
+      maxlength="${min < 0 ? 7 : 6}" data-field="${key}" aria-label="${title}, ${context}"
+      ${key === 'boost' ? `aria-description="${atbHint}"` : ''} value="${escape(String(value).replace('.', ','))}">${suffix}</label>`;
+  }
+
+  function speedControl(u, context) {
+    return `<div class="spd-stepper" role="group" aria-label="Скорость с рун, ${context}">
+      <button data-step="-1" aria-label="Уменьшить SPD на 1, ${context}" title="−1 SPD">${icon('minus')}</button>
+      ${field('plus', u.plus, context)}
+      <button data-step="1" aria-label="Увеличить SPD на 1, ${context}" title="+1 SPD">${icon('plus')}</button>
+    </div>`;
+  }
+
+  function updateSpeedButtons(row, unit) {
+    const min = unit.swift && Number.isInteger(unit.base) ? Math.ceil(unit.base / 4) : 0;
+    const invalid = !Number.isInteger(unit.plus);
+    row.querySelector('[data-step="-1"]').disabled = invalid || unit.plus <= min;
+    row.querySelector('[data-step="1"]').disabled = invalid || unit.plus >= MAX_PLUS;
+  }
+
+  function stepSpeed(row, delta) {
+    if (row.querySelector(`[data-step="${delta}"]`).disabled) return;
+    const input = row.querySelector('[data-field="plus"]');
+    input.value = Number(input.value) + delta;
+    calculate();
+    if (document.activeElement === input) input.select();
+  }
+
+  function buffControls(u, context) {
+    const choices = ['team','self'].flatMap(target => [1,2,3].map(n => {
+      const self = target === 'self';
+      const selected = n === u.buffTurns && self === Boolean(u.buffSelf);
+      return `<option value="${target}-${n}" ${selected ? 'selected' : ''}>${self ? 'Себе' : 'Всем'} · ${duration(n)}</option>`;
+    }));
+    return `<div class="effects">
+      <div>База ${field('base',u.base,context)}</div>
+      <div title="${atbHint}">${atbTitle} ${field('boost',u.boost,context)}</div>
+      <label title="Накладывает бафф SPD после своего первого хода">
+        Бафф SPD
+        <select data-field="buffTurns" aria-label="Даёт бафф SPD на первом ходу, ${context}">
+          <option value="off">Нет</option>${choices.join('')}
+        </select>
+      </label>
+      <div title="Сумма SPD UP с обоих артефактов этого монстра">
+        Артефакты ${field('artifact', u.artifact ?? 0, context)}
+      </div>
+      <div class="preview">С баффом <output>—</output></div>
+    </div>`;
+  }
+
+  const chillingOptions = { off: 'Выкл.', none: 'Без баффов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
+  function chillingControls(u, context) {
+    if (u.monsterId !== CHILLING) return '';
+    return `<div class="chilling">
+      <label>Пассивка
+        <select data-field="chilling" aria-label="Стартовые баффы для пассивки Chilling, ${context}">
+          ${Object.entries(chillingOptions).map(([v, title]) =>
+            `<option value="${v}" ${u.chilling === v ? 'selected' : ''}>${title}</option>`).join('')}
+        </select>
+      </label>
+      <span class="passive-start"></span>
+    </div>`;
+  }
+
+  function updateEffectSummary(row, u) {
+    const active = [];
+    if (Number.isFinite(u.boost) && u.boost !== 0) active.push(`ATB ${signedPercent(u.boost)}`);
+    if (u.buffTurns) active.push(u.buffSelf ? 'SPD себе' : 'SPD всем');
+    if (Number.isFinite(u.artifact) && u.artifact > 0) active.push(`Арт. +${u.artifact}%`);
+    if (u.monsterId === CHILLING && u.chilling && u.chilling !== 'off') {
+      active.push(u.chilling === 'none' ? 'Пассивка' : chillingOptions[u.chilling]);
+    }
+    const lead = u.leadOverride == null ? '' : u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`;
+    const text = [lead, ...active].filter(Boolean).join(' · ');
+    const summary = row.querySelector('.effect-summary');
+    const compact = active.length > 2 ? [`${active.length} эффекта`] : active;
+    const visible = lead ? [lead, ...(active.length > 1 ? [`ещё ${active.length}`] : active)] : compact;
+    summary.textContent = visible.map(effect => effect.replaceAll(' ', '\u00a0')).join(' · ');
+    summary.title = text;
+    row.querySelector('.effects-toggle').title = text || 'Лидер, база, изменение шкалы хода, бафф SPD и артефакты';
+  }
+
+  function setExpanded(row, unit, open) {
+    if (open) expanded.add(unit);
+    else expanded.delete(unit);
+    row.querySelector('.effects-toggle').setAttribute('aria-expanded', String(open));
+    row.querySelector('.unit-settings').hidden = !open;
+  }
+
+  function row(u, side, slot) {
+    const context = `${side ? 'соперник' : 'команда'}, №${slot + 1}`;
+    const localName = SwCatalog.byId.get(u.monsterId)?.nameRu;
+    const fullName = escape(localName && localName !== u.name ? u.name + ' · ' + localName : u.name);
+    const panelId = `effects-${side}-${slot}`;
+    const open = expanded.has(u);
+    return `<div class="unit columns" data-slot="${slot}">
+      <button class="unit-name" data-action="pick" aria-haspopup="dialog"
+        aria-label="Заменить монстра, ${fullName}, ${context}" title="${fullName} · Выбрать монстра">
+        ${emblem({ ...u, side, slot })}
+        <span class="identity"><span class="name-line"><span class="unit-title">${escape(u.name)}</span>${icon('chevron')}</span>
+          <small class="effect-summary"></small></span>
+      </button>
+      ${speedControl(u, context)}
+      <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" ${u.swift ? 'checked' : ''}>
+        <span>${icon('check')}</span><small>Swift</small></label>
+      <button class="speed" data-action="details" aria-label="Расчёт SPD, ${context}">—</button>
+      <button class="effects-toggle" data-action="effects" aria-controls="${panelId}" aria-expanded="${open}"
+        aria-label="Эффекты, лидер и база, ${fullName}, ${context}">Эффекты ${icon('chevron')}</button>
+      <button class="more" data-action="details" title="Расчёт, порядок и удаление" aria-label="Настроить, ${context}">${icon('more')}</button>
+      <div class="unit-settings" id="${panelId}" ${open ? '' : 'hidden'}>
+        ${buffControls(u,context)}
+        <div class="unit-bonuses">
+          ${unitLeaderSelect(u,context)}
+          ${chillingControls(u,context)}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderTeams() {
+    document.querySelectorAll('[data-mode]').forEach(btn =>
+      btn.setAttribute('aria-pressed', btn.dataset.mode === config.mode));
+    $('#teams').innerHTML = config.teams.map((team, side) => {
+      const title = config.mode === 'rta' ? (side ? 'Второй пик' : 'Первый пик') :
+        (side ? 'Соперник' : 'Моя команда');
+      return `<section class="team card side-${side}" data-side="${side}">
+        <div class="team-top">
+          <h2>${icon(side ? 'shield' : 'sword')}${title}</h2>
+          <div class="bonuses">${leaderSelect(team.lead, title)}</div>
+        </div>
+        ${team.units.length ? `<div class="column-titles columns">
+          <span>Монстр</span><span class="green">+SPD</span><span class="swift-label">Swift</span>
+          <span title="Скорость в бою">В бою</span>
+        </div>` : ''}
+        ${team.units.map((unit,slot) => row(unit,side,slot)).join('')}
+        ${team.units.length < MAX_UNITS ? `<button data-action="add" class="add">${icon('plus')}Добавить монстра</button>` : ''}
+      </section>`;
+    }).join('');
+  }
+
+  function readNumber(key, text) {
+    const v = text.trim().replace(',', '.').replace(/^−/, '-');
+    const [title, min, max, decimal] = fields[key];
+    const digits = min < 0 ? v.replace(/^[+-]/, '') : v;
+    const valid = decimal ? /^\d+(\.\d{0,2})?$/.test(digits) : /^\d+$/.test(digits);
+    if (!valid || Number(v) < min || Number(v) > max) {
+      throw new RangeError(`${title} — ${decimal ? 'число' : 'целое число'} от ${min} до ${max}${decimal ? '% с точностью до сотых' : ''}.`);
+    }
+    return Number(v);
+  }
+
+  function calculate(resetView = false) {
+    run = null;
+    const empty = !config.teams.some(team => team.units.length);
+    let issue = '';
+    for (const section of document.querySelectorAll('.team')) {
+      const team = config.teams[section.dataset.side];
+      for (const input of section.querySelectorAll('.bonuses select, .number input')) {
+        const key = input.dataset.field;
+        const unit = input.closest('.unit');
+        const target = unit ? team.units[unit.dataset.slot] : team;
+        input.removeAttribute('aria-invalid');
+        try {
+          target[key] = readNumber(key, input.value);
+        } catch (e) {
+          input.setAttribute('aria-invalid', 'true');
+          target[key] = input.value;
+          issue ||= e.message;
+        }
+      }
+      const teamBuff = team.units.some(u => u.buffTurns && !u.buffSelf);
+      for (const row of section.querySelectorAll('.unit')) {
+        const u = team.units[row.dataset.slot];
+        row.querySelector('[data-field="leadOverride"] option[value="team"]').textContent = `Как у команды (${fmt(team.lead)}%)`;
+        updateSpeedButtons(row, u);
+        updateEffectSummary(row, u);
+        if (row.querySelector('.unit-settings [aria-invalid]')) setExpanded(row, u, true);
+        const output = row.querySelector('.speed');
+        const preview = row.querySelector('.preview output');
+        const passive = row.querySelector('.passive-start');
+        if (passive) passive.textContent = '';
+        output.textContent = '—';
+        preview.textContent = '—';
+        preview.removeAttribute('title');
+        output.removeAttribute('title');
+        if (section.querySelector('.bonuses [aria-invalid]') || row.querySelector('[aria-invalid]')) continue;
+        try {
+          const { speed, raw } = speedParts(u,team);
+          if (teamBuff || u.buffTurns) {
+            const buff = speedBuff(speed, u.artifact);
+            preview.textContent = fmt(buff.buffedSpeed);
+            preview.title = `${speed} SPD + ${buff.buffPercent}% при активном баффе`;
+          } else {
+            preview.title = 'В команде никто не даёт этому монстру бафф SPD';
+          }
+          output.textContent = speed;
+          output.title = `До округления ${fmt(raw)}. Открыть расчёт`;
+        } catch (e) {
+          row.querySelector('.plus input').setAttribute('aria-invalid', 'true');
+          issue ||= e.message;
+        }
+      }
+    }
+    $('#error').hidden = !issue && !empty;
+    $('#output').hidden = !$('#error').hidden;
+    if (issue || empty) {
+      $('#summary').textContent = issue ? 'Проверь поля' : '';
+      $('#error').textContent = issue || 'Добавь монстра, чтобы увидеть порядок ходов и шкалу хода.';
+      if (!issue) save();
+      return;
+    }
+    run = simulate(config);
+    renderChilling();
+    insight = opening(config, run);
+    save();
+    if (resetView) selectedTurn = selectedTick = null;
+    if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
+    const firstCast = run.turns.findIndex(f => f.cast);
+    const focus = selectedTurn ?? insight.position ?? (firstCast >= 0 && firstCast + 1 < run.turns.length ? firstCast + 1 : 0);
+    page = Math.floor(focus / pageSize);
+    if (selectedTick !== null) followTick(selectedTick);
+    else display(run.turns[focus].tick);
+    renderAdvice();
+  }
+
+  function renderChilling() {
+    run.units.forEach((unit, i) => {
+      if (!unit.passive) return;
+      const row = $(`[data-side="${unit.side}"] [data-slot="${unit.slot}"]`);
+      const { initial, bonus } = unit.passive;
+      const start = frameSpeed(unit, run.frames[0], i);
+      row.querySelector('.speed').textContent = start;
+      row.querySelector('.speed').title = 'Стартовая скорость с учётом пассивки Chilling';
+      row.querySelector('.passive-start').textContent = `+${fmt(initial * bonus)} SPD`;
+      const active = run.frames.find(f => f.remaining[i]);
+      const preview = row.querySelector('.preview output');
+      preview.textContent = active ? fmt(frameSpeed(unit, active, i)) : '—';
+      preview.title = active ? `Скорость на тике ${active.tick} с учётом пассивки` : 'Бафф SPD не сработал за 16 ходов';
+    });
+  }
+
+  function renderAdvice() {
+    const box = $('#advice');
+    const { status, enemy, ally, increase, tieIncrease, position } = insight;
+    box.className = status;
+    const text = {
+      clear: ['check', 'Команда ходит без перехвата', 'Все союзники успевают сходить до первого хода соперника.'],
+      tie: ['warn', 'Без вклина благодаря приоритету', 'При равных шкалах в расчёте первой ходит верхняя команда.'],
+      solo: ['info', 'Одна сторона', 'Добавь соперника, чтобы проверить, сможет ли он вклиниться.'],
+      unknown: ['info', 'Соперник ещё не ходил', 'Показаны первые 16 ходов.'],
+    };
+    if (status !== 'cut') {
+      $('#summary').textContent = status === 'clear' ? 'Без перехвата' : status === 'tie' ? 'По приоритету' : 'Тик ' + run.turns[0].tick;
+      const [glyph, title, note] = text[status];
+      box.innerHTML = `${icon(glyph)}<div><b>${title}</b><p>${note}</p></div>`;
+      return;
+    }
+    const a = run.units[ally], b = run.units[enemy.actor];
+    $('#summary').textContent = increase ? label(a) + ' +' + increase + ' SPD' : 'Тик ' + enemy.tick;
+    const title = position ? `${name(b)} вклинивается на ${enemy.tick}-м тике`
+      : `${name(b)} забирает первый ход`;
+    const tieNote = tieIncrease ? ` При +${tieIncrease} SPD шкалы равны, ход решает приоритет.` : '';
+    const reason = increase ? `${name(a)} нужно ещё <strong>${increase} SPD</strong> для обгона.${tieNote}`
+      : 'Не удалось подобрать прибавку к SPD с сохранением предыдущих ходов.';
+    box.innerHTML = `${icon('warn')}<div><b>${title}</b><p>${reason}</p></div>
+      ${increase ? `<button data-action="apply" title="Изменить +SPD у ${name(a)} с ${a.plus} на ${a.plus + increase}">Добавить +${increase}</button>` : ''}`;
+  }
+
+  function renderOrder(tick) {
+    const start = page * pageSize;
+    $('#page').textContent = `${start + 1}–${start + pageSize} из ${run.turns.length}`;
+    $('[data-action="back"]').disabled = !page;
+    $('[data-action="forward"]').disabled = start + pageSize >= run.turns.length;
+    $('#turns').innerHTML = run.turns.slice(start,start + pageSize).map((f,i) => {
+      const u = run.units[f.actor];
+      const cast = f.cast ? ` · Бафф SPD ${u.buffSelf ? 'себе' : 'всем'} на ${duration(f.cast)}` : '';
+      const hint = `${i + start + 1}. ${name(u)} · ${u.side ? 'соперник' : 'союзник'} · тик ${f.tick}${cast}`;
+      return `<button class="turn side-${u.side}" title="${hint}" aria-label="${hint}" data-turn="${i+start}"
+        aria-pressed="${tick === f.tick}">${emblem(u)}<b>${name(u)}</b><span>Тик ${f.tick}${f.cast ? ' ↑' : ''}</span></button>`;
+    }).join('');
+  }
+
+  function display(tick) {
+    const f = run.frames[tick];
+    const last = run.frames.length - 1;
+    const scale = Math.max(150_000, Math.ceil(Math.max(...f.bars) / 25000) * 25000);
+    const scrub = $('#scrub');
+    scrub.max = last;
+    scrub.value = tick;
+    scrub.style.setProperty('--pos', 100 * tick / last + '%');
+    $('#tick').textContent = `Тик ${tick}`;
+    $('[data-action="prev"]').disabled = !tick;
+    $('[data-action="next"]').disabled = tick === last;
+    renderOrder(tick);
+    $('#bars').style.setProperty('--threshold', 100 * FULL / scale + '%');
+    $('#bars').innerHTML = `<div class="axis"><span>100%</span></div>` +
+      run.units.map((u,i) => `<div class="bar side-${u.side} ${i === f.actor ? 'moving' : ''}">
+        <div class="bar-label" title="${name(u)} · ${fmt(frameSpeed(u, f, i))} SPD">
+          ${i === f.actor ? icon('play') : '<i></i>'}<span>${name(u)}</span></div>
+        <div class="track"><div style="width:${100*f.bars[i]/scale}%"></div></div>
+        <strong>${percent(f.bars[i])}</strong>
+        ${f.remaining[i] || f.stacks[i] ? `<small class="active-buff">↑ ${fmt(frameSpeed(u, f, i))} SPD${f.remaining[i] ? ` · +${u.buffPercent}% · ещё ${duration(f.remaining[i])}` : ''}${f.stacks[i] ? ` · баффов ${f.stacks[i]}` : ''}</small>` : ''}
+      </div>`).join('');
+
+    let caption = tick === 0 ? 'Начало боя. Шкалы хода пусты.' : 'Пока никто не набрал 100% шкалы.';
+    if (f.actor !== -1) {
+      const u = run.units[f.actor];
+      const target = f.boost < 0 ? 1 - u.side : u.side;
+      const recipient = config.mode === 'rta' ? (target ? 'у второго пика' : 'у первого пика')
+        : (target ? 'у соперников' : 'у твоей команды');
+      const effect = f.boost ? ` После хода ${recipient} ${signedPercent(f.boost / 1000)} ATB.` : '';
+      const reason = f.tie ? 'При равных шкалах решает приоритет.' : 'Шкалы показаны перед ходом.';
+      const buff = f.cast ? ` Со следующего тика бафф SPD ${u.buffSelf ? 'на себе' : 'у всей команды'} на ${duration(f.cast)}.` : '';
+      const side = run.units.some(v => v.side !== u.side && label(v) === label(u)) ? (u.side ? ' (соперник)' : ' (союзник)') : '';
+      caption = `<b>Ходит ${name(u)}${side}.</b> ${reason}${effect}${buff}`;
+    }
+    $('#caption').innerHTML = caption;
+  }
+
+  function followTick(tick) {
+    selectedTurn = null;
+    selectedTick = tick;
+    const next = run.turns.findIndex(f => f.tick >= tick);
+    page = Math.floor(next / pageSize);
+    display(tick);
+  }
+  function followTurn(index) {
+    selectedTurn = index;
+    selectedTick = null;
+    page = Math.floor(index / pageSize);
+    display(run.turns[index].tick);
+  }
+
+  function modal(title, content, wide = false) {
+    dialog.classList.toggle('wide', wide);
+    $('#dialog-title').textContent = title;
+    $('#content').innerHTML = content;
+    if (!dialog.open) dialog.showModal();
+    $('#content').scrollTop = 0;
+  }
+
+  function details(side, slot) {
+    selectedUnit = { side, slot };
+    const team = config.teams[side], unit = team.units[slot];
+    const u = run?.units.find(u => u.side === side && u.slot === slot);
+    let summary = '<p>Заполни корректно параметры команд, чтобы увидеть расчёт.</p>';
+    if (u) {
+      const i = run.units.indexOf(u);
+      const start = frameSpeed(u, run.frames[0], i);
+      const active = u.passive && run.frames.find(f => f.remaining[i]);
+      const underBuff = u.passive ? (active ? frameSpeed(u, active, i) : null) : u.buffedSpeed;
+      const gain = RATES[config.mode];
+      const lead = leaderBonus(u, team);
+      const bonuses = fmt(team.tower + lead + (u.swift ? 25 : 0));
+      const next = u.soloTicks > 1 ? minSpeed(config.mode, u.soloTicks - 1) : null;
+      const tick = n => n ?? '—';
+      summary = `<div class="formula">
+          ${u.swift ? `<p>Swift в +SPD даёт ${u.displayedSwift}. Без сета остаётся ${u.plus} − ${u.displayedSwift} = ${u.flat}.</p>` : ''}
+          <p>Бонус к базе — ${fmt(lead)}% от лидера, ${fmt(team.tower)}% от тотема${u.swift ? ', 25% от Swift' : ''}.</p>
+          <b>${u.base} × (1 + ${bonuses}%) + ${u.flat} = ${fmt(u.raw)} → ${u.speed} SPD</b>
+          ${u.passive ? `<p>Старт с пассивкой Chilling. Оценка по ${fmt(u.passive.bonus)} SPD за бафф.</p>
+            <b>⌈${fmt(u.raw)} + ${u.passive.initial} × ${fmt(u.passive.bonus)}⌉ = ${u.passive.speeds[u.passive.initial]} SPD</b>
+            ${active ? `<p>На тике ${active.tick} под баффом SPD учтено эффектов — ${active.stacks[i]}.</p>` : ''}` : ''}
+        </div>
+        <dl>
+          <div><dt>Артефакты SPD UP</dt><dd>+${u.artifact ?? 0}%</dd></div>
+          <div><dt>Эффект баффа SPD</dt><dd>+${u.buffPercent}%</dd></div>
+          <div><dt>SPD под баффом</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
+          <div><dt>ATB за тик на старте</dt><dd>${percent(start * gain)}</dd></div>
+          <div><dt>ATB за тик под баффом</dt><dd>${underBuff === null ? '—' : percent(underBuff * gain)}</dd></div>
+          <div><dt>Тиков до 100% без эффектов</dt><dd>${u.soloTicks}</dd></div>
+          <div><dt>Первый тик с ATB ≥ 100%</dt><dd>${tick(u.readyAt)}</dd></div>
+          <div><dt>Первый ход на тике</dt><dd>${tick(u.actedAt)}</dd></div>
+        </dl>
+        ${next ? `<p>Для заполнения шкалы на тик раньше без эффектов нужно ${next} SPD в бою, ещё <b>${next-u.speed} SPD</b>.</p>` : ''}
+        ${u.actedAt === null ? '<p>Прочерк означает, что событие не произошло за 16 ходов.</p>' : ''}`;
+    }
+    modal(unit.name.trim() || 'Монстр', summary + `
+      <h3>Приоритет при равной шкале</h3>
+      <div class="actions">
+        <button data-action="up" ${slot === 0 ? 'disabled' : ''}>${icon('up')}Выше</button>
+        <button data-action="down" ${slot === team.units.length-1 ? 'disabled' : ''}>${icon('down')}Ниже</button>
+        <button class="remove" data-action="remove">${icon('remove')}Удалить</button>
+      </div>`);
+  }
+
+  function thresholds() {
+    const mode = config.mode;
+    const gain = RATES[mode];
+    const low = Math.ceil(FULL / (gain * 500));
+    const high = Math.ceil(FULL / (gain * 80));
+    let rows = '';
+    for (let t = low; t <= high; t++) {
+      const min = minSpeed(mode, t);
+      const max = minSpeed(mode, t - 1) - 1;
+      const units = run?.units.filter(u => u.soloTicks === t) || [];
+      rows += `<tr ${units.length ? 'class="marked"' : ''}>
+        <th>${t}</th><td>${min}–${max}</td>
+        <td>${units.map(u => `<span class="side-${u.side} stat">${name(u)}</span>`).join(', ')}</td></tr>`;
+    }
+    modal('Пороги SPD', `<p>${percent(gain)} от боевой скорости за тик. Тики до 100% без баффов, изменения шкалы хода навыками и конкуренции за ход. Показаны пороги для диапазона 80–500 SPD.</p>
+      <div class="scroll"><table class="breakpoints">
+        <thead><tr><th>Тики</th><th>SPD в бою</th><th>Монстры</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`);
+  }
+
+  function table(pageNumber) {
+    const size = 100;
+    const current = Number($('#scrub').value);
+    const start = (pageNumber ?? Math.floor(current / size)) * size;
+    const batch = run.frames.slice(start, start + size);
+    const heads = run.units.map(u => `<th class="side-${u.side} stat">${name(u)}</th>`).join('');
+    const rows = batch.map(f => `<tr ${current === f.tick ? 'class="marked"' : ''}>
+      <th><button data-frame="${f.tick}">${f.tick}</button></th>
+      ${f.bars.map((value,i) => `<td class="${i === f.actor ? 'winner side-' + run.units[i].side : ''}">${percent(value)}
+        ${f.remaining[i] || f.stacks[i] ? `<small class="table-buff">↑ ${fmt(frameSpeed(run.units[i], f, i))} SPD${f.remaining[i] ? ' · ' + f.remaining[i] + ' х.' : ''}${f.stacks[i] ? ' · баффов ' + f.stacks[i] : ''}</small>` : ''}</td>`).join('')}
+      <td>${f.actor === -1 ? '—' : name(run.units[f.actor]) + (f.tie ? ' *' : '')}</td>
+      <td>${f.boost ? signedPercent(f.boost / 1000) : '—'}</td>
+      <td>${f.cast ? (run.units[f.actor].buffSelf ? 'Себе' : 'Всем') + ' · ' + duration(f.cast) : '—'}</td></tr>`).join('');
+    const nav = run.frames.length > size ? `<div class="actions">
+      <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
+      <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
+    </div>` : '';
+    modal('Таблица по тикам', `<p>Шкалы до хода. Стрелка показывает скорость с учётом эффектов. «х.» — остаток ходов баффа SPD. Два последних столбца показывают эффекты после действия. Звёздочка означает равенство ATB. Нажми на номер тика, чтобы открыть его на графике.</p>
+      <div class="scroll"><table class="ticks">
+      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th title="${atbHint}">${atbTitle}</th><th>Бафф SPD</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>${nav}`, true);
+    $('.ticks .marked')?.scrollIntoView({ block: 'center' });
+  }
+
+  function render() {
+    renderTeams();
+    calculate(true);
+  }
+
+  $('#teams').addEventListener('input', event => {
+    const input = event.target;
+    const row = input.closest('.unit');
+    if (row) {
+      const side = +input.closest('.team').dataset.side;
+      const slot = +row.dataset.slot;
+      const unit = config.teams[side].units[slot];
+      if (input.dataset.field === 'leadOverride') {
+        if (input.value === 'team') delete unit.leadOverride;
+        else unit.leadOverride = Number(input.value);
+      }
+      if (input.dataset.field === 'swift') unit.swift = input.checked;
+      if (input.dataset.field === 'chilling') unit.chilling = input.value;
+      if (input.dataset.field === 'buffTurns') {
+        const [target, turns] = input.value.split('-');
+        unit.buffTurns = Number(turns ?? 0);
+        unit.buffSelf = target === 'self';
+      }
+    }
+    calculate();
+  });
+  $('#teams').addEventListener('focusin', e => {
+    if (e.target.matches('input[type="text"]')) e.target.select();
+  });
+  $('#teams').addEventListener('keydown', e => {
+    if (e.target.dataset.field !== 'plus' || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    stepSpeed(e.target.closest('.unit'), e.key === 'ArrowUp' ? 1 : -1);
+  });
+  $('#scrub').addEventListener('input', event => followTick(+event.target.value));
+
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { action, mode, turn, frame, batch } = button.dataset;
+    if (button.dataset.step) return stepSpeed(button.closest('.unit'), Number(button.dataset.step));
+    if (mode) {
+      config.mode = mode;
+      render();
+      return;
+    }
+    if (turn !== undefined) return followTurn(+turn);
+    if (frame !== undefined) {
+      dialog.close();
+      return followTick(+frame);
+    }
+    if (batch !== undefined) return table(+batch);
+
+    const team = button.closest('.team');
+    const side = team ? +team.dataset.side : null;
+    switch (action) {
+      case 'effects': {
+        const row = button.closest('.unit');
+        const settings = row.querySelector('.unit-settings');
+        const invalid = settings.querySelector('[aria-invalid]');
+        if (invalid) invalid.focus();
+        else setExpanded(row, config.teams[side].units[row.dataset.slot], settings.hidden);
+        break;
+      }
+      case 'prev': followTick(+$('#scrub').value - 1); break;
+      case 'next': followTick(+$('#scrub').value + 1); break;
+      case 'back': followTurn((page-1) * pageSize); break;
+      case 'forward': followTurn((page+1) * pageSize); break;
+      case 'details': details(side, +button.closest('.unit').dataset.slot); break;
+      case 'table': table(); break;
+      case 'thresholds': thresholds(); break;
+      case 'close': dialog.close(); break;
+      case 'help': modal('Как работает калькулятор', $('#help').innerHTML); break;
+      case 'add': pick(side, config.teams[side].units.length); break;
+      case 'pick': pick(side, +button.closest('.unit').dataset.slot); break;
+      case 'apply': {
+        const u = run.units[insight.ally];
+        const target = config.teams[0].units[u.slot];
+        const position = insight.position;
+        target.plus += insight.increase;
+        render();
+        followTurn(position);
+        break;
+      }
+      case 'up':
+      case 'down':
+      case 'remove': {
+        const { side, slot } = selectedUnit;
+        const list = config.teams[side].units;
+        const [unit] = list.splice(slot, 1);
+        if (action !== 'remove') list.splice(slot + (action === 'up' ? -1 : 1), 0, unit);
+        dialog.close();
+        render();
+        break;
+      }
+      case 'reset': {
+        modal('Примеры', `<p>Выбранный пример заменит текущие составы и режим боя.</p>
+          <div class="examples">
+            <button data-action="confirm-cichlid"><b>Chilling против Cichlid</b><span>Чиллинг +204 в атаке, Циклид +230 в защите. Проверь, сколько SPD нужно Чиллингу для первого хода.</span></button>
+            <button data-action="confirm-susano"><b>Susano · Chilling · Icaru 2A</b><span>Одинаковые Chilling на Swift, Will и Shield. Сравни +217 и +218 SPD у Icaru.</span></button>
+            <button data-action="confirm-spd"><b>Adriana · Бафф SPD</b><span>Измени артефакты Galleon с 24% на 23% и проверь, кто ходит на шестом тике.</span></button>
+            <button data-action="confirm-reset"><b>Tiana · ${atbTitle}</b><span>Добавь Zaiross 3 SPD, чтобы опередить Triton.</span></button>
+          </div>`);
+        break;
+      }
+      case 'clear': {
+        modal('Очистить команды?', `<p>Все монстры будут удалены, а бонусы команд сброшены.</p>
+          <div class="actions"><button data-action="close">Отмена</button>
+          <button class="primary" data-action="confirm-clear">Очистить</button></div>`);
+        break;
+      }
+      case 'confirm-cichlid':
+      case 'confirm-susano':
+      case 'confirm-spd':
+      case 'confirm-reset':
+      case 'confirm-clear': {
+        const oldMode = config.mode;
+        const examples = { 'confirm-spd': 'spd', 'confirm-susano': 'susano', 'confirm-cichlid': 'cichlid' };
+        config = exampleBattle(examples[action]);
+        if (action === 'confirm-clear') {
+          config.mode = oldMode;
+          config.teams.forEach(team => { team.units = []; });
+        }
+        dialog.close();
+        render();
+        break;
+      }
+    }
+  });
+  render();
+})();

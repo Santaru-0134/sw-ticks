@@ -10,6 +10,29 @@ const SwBattle = (() => {
     return { mode, teams: [0, 1].map(() => ({ lead: 0, tower: 15, units: [] })) };
   }
 
+  // Follow the actual recipient across reordering. Losing a target must
+  // never turn a single-target skill into a team-wide one.
+  function editRoster(battle, side, edit) {
+    const units = battle.teams[side].units;
+    const before = units.slice();
+    edit(units);
+    for (const team of battle.teams) {
+      for (const u of team.units) {
+        for (const [field, effect] of [['boostTarget', 'boost'], ['buffTarget', 'buffTurns']]) {
+          const target = u[field];
+          if (target?.side !== side) continue;
+          const slot = units.indexOf(before[target.slot]);
+          if (slot < 0) {
+            delete u[field];
+            u[effect] = 0;
+          } else {
+            u[field] = { side, slot };
+          }
+        }
+      }
+    }
+  }
+
   function legacyBattle(storage) {
     const raw = storage.getItem('sw-ticks.battle.v1');
     if (!raw) return null;
@@ -32,8 +55,10 @@ const SwBattle = (() => {
       // Versions through 0.8 allowed a different totem bonus per team.
       for (const team of saved.teams) team.tower = 15;
       if (saved.teams.some(t => t.units.length)) simulate(saved, 1);
-      for (const team of saved.teams) {
-        for (const u of team.units) {
+      for (const [side, team] of saved.teams.entries()) {
+        for (const [slot, u] of team.units.entries()) {
+          if (u.buffSelf) u.buffTarget = { side, slot };
+          delete u.buffSelf;
           if ('monsterId' in u) continue;
           // Version 0.1 saved only a name and a manually entered base.
           const exact = catalog.search(u.name).filter(m =>
@@ -50,6 +75,6 @@ const SwBattle = (() => {
     catch { /* The calculator still works without storage. */ }
   }
 
-  return { empty, restore, save };
+  return { empty, restore, save, editRoster };
 })();
 if (typeof module !== 'undefined') module.exports = SwBattle;

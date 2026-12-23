@@ -1,4 +1,19 @@
 function exampleBattle(kind = 'atb') {
+  if (kind === 'konamiya') {
+    return {
+      mode: 'normal',
+      teams: [
+        { lead: 24, tower: 15, units: [
+          { monsterId: 24912, name: 'Berenice', base: 105, plus: 217, swift: true, boost: 30, buffTurns: 2 },
+          { monsterId: 10911, name: 'Konamiya', base: 91, plus: 142, swift: false, boost: 100, boostTarget: { side: 0, slot: 2 } },
+          { monsterId: 13413, name: 'Lushen', base: 103, plus: 0, swift: false, boost: 0 },
+        ] },
+        { lead: 24, tower: 15, units: [
+          { monsterId: 24912, name: 'Berenice', base: 105, plus: 216, swift: true, boost: 0 },
+        ] },
+      ],
+    };
+  }
   if (kind === 'cichlid') {
     return {
       mode: 'normal',

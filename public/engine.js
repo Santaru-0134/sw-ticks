@@ -81,6 +81,19 @@ const SwTicks = (() => {
     return { will, shield, initial: Number(will) + Number(shield), bonus: CHILLING_SPD_PER_BUFF, speeds };
   }
 
+  // An omitted target means everyone on the side selected by the effect.
+  // A specific recipient is a position, not a catalog ID (duplicates are legal).
+  function targets(target, side, slot) {
+    return target == null || (target.side === side && target.slot === slot);
+  }
+
+  function checkTarget(teams, side, target) {
+    if (target == null) return;
+    if (target.side !== side || !Number.isInteger(target.slot) || !teams[side].units[target.slot]) {
+      throw new RangeError('Проверь цель навыка');
+    }
+  }
+
   function prepare({ mode, teams }) {
     const gain = rate(mode);
     if (!Array.isArray(teams) || teams.length !== 2) throw new RangeError('Нужно задать две стороны');
@@ -97,7 +110,10 @@ const SwTicks = (() => {
         const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность баффа SPD');
         const buffSelf = unit.buffSelf ?? false;
         if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель баффа SPD');
-        return { ...unit, ...parts, ...buff, buffTurns, buffSelf, side, slot, step, boostATB, passive,
+        const buffTarget = buffSelf ? { side, slot } : unit.buffTarget;
+        if (boostATB) checkTarget(teams, boostATB < 0 ? 1 - side : side, unit.boostTarget);
+        if (buffTurns) checkTarget(teams, side, buffTarget);
+        return { ...unit, ...parts, ...buff, buffTurns, buffSelf, buffTarget, side, slot, step, boostATB, passive,
           soloTicks: Math.ceil(FULL / step), readyAt: null, actedAt: null };
       });
     });
@@ -125,8 +141,9 @@ const SwTicks = (() => {
     if (!previous.boost) return null;
     const source = previous.actor;
     const side = previous.boost > 0 ? units[source].side : 1 - units[source].side;
+    const target = units[source].boostTarget;
     const deltas = units.map((unit, i) => {
-      if (unit.side !== side) return 0;
+      if (unit.side !== side || !targets(target, side, unit.slot)) return 0;
       // Pushback cannot remove this tick's natural gain, even on an empty bar.
       const delta = Math.max(-bars[i], previous.boost * SCALE);
       bars[i] += delta;
@@ -183,10 +200,10 @@ const SwTicks = (() => {
       if (crit[actor]) crit[actor]--;
       if (frame.cast) {
         for (let i = 0; i < units.length; i++) {
-          if (units[i].side === unit.side && (!unit.buffSelf || i === actor)) {
+          if (units[i].side === unit.side && targets(unit.buffTarget, unit.side, units[i].slot)) {
             remaining[i] = Math.max(remaining[i], frame.cast);
             // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
-            if (unit.monsterId === CHILLING && !unit.buffSelf && frame.cast === 2) crit[i] = 2;
+            if (unit.monsterId === CHILLING && !unit.buffTarget && frame.cast === 2) crit[i] = 2;
           }
         }
       }
@@ -255,7 +272,7 @@ const SwTicks = (() => {
   }
 
   return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING,
-    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, simulate, opening });
+    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, targets, simulate, opening });
 })();
 
 if (typeof module !== 'undefined') module.exports = SwTicks;

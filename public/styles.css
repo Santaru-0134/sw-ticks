@@ -73,7 +73,7 @@ h2 .icon { width:22px; height:22px; color:var(--side) }
 .identity { min-width:0 }
 .name-line { display:flex; align-items:center; gap:5px }
 .unit-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.effect-summary { display:block; font-size:12px; line-height:1.3; color:var(--muted); font-weight:450; margin-top:2px }
+.effect-summary { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:12px; line-height:1.3; color:var(--muted); font-weight:450; margin-top:2px }
 .effect-summary:empty { display:none }
 .unit-name .icon { width:14px; color:var(--dim) }
 .unit-name:hover { background:#ffffff09 }
@@ -122,14 +122,6 @@ h2 .icon { width:22px; height:22px; color:var(--side) }
 .more:hover,.speed:hover,.stepper button:enabled:hover,.dialog-top button:hover { background:#303849 }
 .add { margin-top:7px; color:var(--side); min-height:36px; font-size:14px }
 .add .icon { width:17px; height:17px; stroke-width:2.5 }
-.boost-notice {
-  margin:10px 0 4px; padding:12px; border:1px solid #ffcc7836; border-radius:10px;
-  background:#ffcc7809; color:var(--yellow); font-size:13px;
-}
-.boost-notice p { margin:3px 0 9px; color:var(--muted) }
-.boost-notice div { display:flex; flex-wrap:wrap; gap:7px }
-.boost-notice button { color:var(--ink); background:#343642; padding:8px 10px; font-size:13px; overflow-wrap:anywhere }
-.boost-notice button:hover { background:#484b58 }
 .tools { margin:10px 0 15px; justify-content:space-between; padding:0 4px }
 .tools button { font-size:13px }
 .tools .icon { width:16px; height:16px }
@@ -417,7 +409,29 @@ body:has(dialog[open]) { overflow:hidden }
   padding:12px; font-size:12px; color:var(--muted); text-align:left;
 }
 .effects { display:grid; grid-template-columns:.7fr 1.65fr 1.45fr 1fr .9fr; gap:10px }
-.atb-hint { margin-top:9px; line-height:1.45 }
+.effect-targets { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px }
+.effect-targets:empty { display:none }
+.effect-targets button {
+  border:1px solid #343d50; padding:5px 9px; background:var(--field); gap:6px;
+  min-height:34px; max-width:100%; font-size:13px; white-space:nowrap;
+}
+.effect-targets button:hover,.target-options button:hover { border-color:var(--side) }
+.effect-targets .emblem { width:21px; height:21px; font-size:12px; border-radius:5px }
+.effect-targets .icon { width:14px; height:14px }
+.effect-targets span:last-of-type { overflow:hidden; text-overflow:ellipsis; color:var(--ink) }
+.target-options { display:grid; gap:6px }
+.target-options button {
+  min-width:0; justify-content:start; text-align:left; color:var(--ink);
+  gap:12px; padding:7px 12px; border:1px solid #343d50; background:var(--field);
+}
+.target-options button[aria-pressed=true] {
+  color:var(--side); border-color:var(--side); background:color-mix(in srgb,var(--side) 8%,var(--field));
+}
+.target-options button span { overflow-wrap:anywhere }
+.target-options .emblem,.target-options .icon:first-child { width:32px; height:32px; border-radius:8px }
+.target-options .icon:first-child { padding:5px }
+.target-options .icon:last-child { margin-left:auto }
+.atb-source { display:block; min-width:110px; white-space:normal; overflow-wrap:anywhere }
 .effects>label,.effects>div { display:flex; flex-direction:column; justify-content:end; gap:5px; min-width:0 }
 .unit-settings select {
   font:inherit; font-size:13px; font-weight:550; color:var(--ink); background:var(--field); cursor:pointer;
@@ -460,6 +474,7 @@ body:has(dialog[open]) { overflow:hidden }
 }
 @media (max-width:510px) {
   .unit-settings { margin-top:3px; padding:10px }
+  .effect-targets button { min-height:38px; font-size:12px }
   .effects { grid-template-columns:.75fr 1.6fr 1fr; gap:10px 8px }
   .effects>label { grid-column:1 / 3; grid-row:2 }
   .effects .preview { grid-row:2; grid-column:3 }

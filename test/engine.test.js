@@ -117,8 +117,40 @@ test('boost happens after reset on the first move only and applies to its own te
   const { turns, frames } = simulate(c, 9);
   assert.deepEqual(frames[6].bars, [126000,56200,118500]);
   assert.equal(turns[0].boost, 34500);
+  assert.deepEqual(frames[6].appliedATB, { source: 1, side: 1, deltas: [0,34500,34500] });
+  assert.deepEqual(frames.filter(f => f.appliedATB).map(f => f.tick), [6]);
   assert.ok(turns.slice(1).some(f => f.actor === 1));
   assert.ok(turns.slice(1).every(f => f.boost === 0));
+});
+
+test('one Berenice boost affects tick 5 only while SPD UP keeps working', () => {
+  const c = battle([363,269,241], [363]);
+  const [berenice,,odin] = c.teams[0].units;
+  Object.assign(berenice, { boost: 30, buffTurns: 2 });
+  const run = simulate(c);
+  const { frames, turns } = run;
+  assert.deepEqual(turns.slice(0,4).map(f => f.actor), [0,1,3,2]);
+  assert.deepEqual(frames.filter(f => f.appliedATB).map(f => f.tick), [5]);
+  assert.deepEqual(frames[5].appliedATB, { source: 0, side: 0, deltas: [30000,30000,30000,0] });
+  assert.deepEqual(frames[5].bars, [63033,129799,119411,127050]);
+  assert.deepEqual(frames[6].bars, [96066,24479,141342,152460]);
+  assert.equal(frames[7].bars[2] - frames[6].bars[2], 21931);
+  assert.equal(opening(c, run).increase, 25);
+  odin.plus += 24;
+  assert.equal(simulate(c).frames[6].actor, 3);
+  odin.plus++;
+  assert.equal(simulate(c).frames[6].actor, 2);
+});
+
+test('consecutive boosts are attributed to separate casters, never to the next actor', () => {
+  const c = battle([363,269,241], [363]);
+  for (const u of c.teams[0].units) u.boost = 30;
+  c.teams[0].units[0].buffTurns = 2;
+  const { frames } = simulate(c);
+  assert.deepEqual(frames.filter(f => f.appliedATB).map(f => [f.tick,f.appliedATB.source]),
+    [[5,0],[6,1],[7,2]]);
+  assert.deepEqual(frames[6].bars, [126066,54479,171342,152460]);
+  assert.deepEqual(frames[7].bars, [189099,108958,51931,177870]);
 });
 
 test('100.000% is enough and boosts are accurate to a hundredth', () => {
@@ -126,7 +158,12 @@ test('100.000% is enough and boosts are accurate to a hundredth', () => {
   c.teams[0].units[0].boost = 16;
   assert.equal(simulate(c, 2).turns[1].tick, 6);
   c.teams[0].units[0].boost = 15.99;
-  assert.equal(simulate(c, 2).turns[1].tick, 7);
+  const { frames, turns } = simulate(c, 2);
+  assert.equal(turns[1].tick, 7);
+  assert.equal(frames[6].actor, -1);
+  assert.equal(frames[6].appliedATB.deltas[1], 15990);
+  assert.equal(frames[7].appliedATB, null);
+  assert.equal(frames[7].bars[1], 113990);
 });
 
 test('enemy pushback reduces every opposing bar once, before the next tick and never below zero', () => {
@@ -138,6 +175,8 @@ test('enemy pushback reduces every opposing bar once, before the next tick and n
   assert.equal(turns[0].boost, -50000);
   assert.deepEqual(frames[4].bars, [100800, 31080, 101920, 32200]);
   assert.deepEqual(frames[5].bars, [76000, 7770, 25480, 40250]);
+  assert.deepEqual(frames[5].appliedATB, { source: 2, side: 0, deltas: [-50000,-31080,0,0] });
+  assert.equal(frames[6].appliedATB, null);
   assert.equal(frames[5].actor, -1);
   assert.equal(turns[1].tick, 6);
   assert.ok(turns.slice(1).some(f => f.actor === 2));

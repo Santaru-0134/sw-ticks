@@ -10,7 +10,7 @@
   const percent = n => fmt(n / 1000) + '%';
   const signedPercent = n => (n < 0 ? '−' : '+') + fmt(Math.abs(n)) + '%';
   const atbTitle = 'Изменение шкалы хода';
-  const atbHint = 'На первом ходу плюс увеличивает шкалы всей своей команды, минус уменьшает шкалы всех противников.';
+  const atbHint = 'Укажи эффект только у того, кто применяет навык. Плюс даёт ATB всей своей команде, минус снимает ATB у соперников.';
   const duration = turns => turns === 1 ? '1 ход' : turns + ' хода';
   const label = u => u.name.trim() || `Монстр ${u.side + 1}.${u.slot + 1}`;
   const name = u => escape(label(u));
@@ -130,7 +130,7 @@
     }));
     return `<div class="effects">
       <div>База ${field('base',u.base,context)}</div>
-      <div title="${atbHint}">${atbTitle} ${field('boost',u.boost,context)}</div>
+      <div title="${atbHint}">ATB от навыка ${field('boost',u.boost ?? 0,context)}</div>
       <label title="Накладывает бафф SPD после своего первого хода">
         Бафф SPD
         <select data-field="buffTurns" aria-label="Даёт бафф SPD на первом ходу, ${context}">
@@ -141,7 +141,8 @@
         Артефакты ${field('artifact', u.artifact ?? 0, context)}
       </div>
       <div class="preview">С баффом <output>—</output></div>
-    </div>`;
+    </div>
+    <p class="atb-hint">${atbHint}</p>`;
   }
 
   const chillingOptions = { off: 'Выкл.', none: 'Без баффов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
@@ -160,7 +161,9 @@
 
   function updateEffectSummary(row, u) {
     const active = [];
-    if (Number.isFinite(u.boost) && u.boost !== 0) active.push(`ATB ${signedPercent(u.boost)}`);
+    if (Number.isFinite(u.boost) && u.boost !== 0) {
+      active.push(u.boost > 0 ? `Залив +${fmt(u.boost)}%` : `Снятие ${fmt(-u.boost)}%`);
+    }
     if (u.buffTurns) active.push(u.buffSelf ? 'SPD себе' : 'SPD всем');
     if (Number.isFinite(u.artifact) && u.artifact > 0) active.push(`Арт. +${u.artifact}%`);
     if (u.monsterId === CHILLING && u.chilling && u.chilling !== 'off') {
@@ -229,9 +232,27 @@
           <span title="Скорость в бою">В бою</span>
         </div>` : ''}
         ${team.units.map((unit,slot) => row(unit,side,slot)).join('')}
+        <div class="boost-notice" hidden></div>
         ${team.units.length < MAX_UNITS ? `<button data-action="add" class="add">${icon('plus')}Добавить монстра</button>` : ''}
       </section>`;
     }).join('');
+  }
+
+  function showBoosters(section, team) {
+    const box = section.querySelector('.boost-notice');
+    const sources = team.units.flatMap((u, slot) => Number.isFinite(u.boost) && u.boost > 0 ? [slot] : []);
+    box.hidden = sources.length < 2;
+    if (box.hidden) return;
+    const choices = sources.map(slot => {
+      const u = team.units[slot];
+      const text = u.name.trim() || 'Монстр';
+      const duplicate = sources.some(i => i !== slot && team.units[i].name.trim() === u.name.trim());
+      const who = escape(text) + (duplicate ? ' №' + (slot + 1) : '');
+      return `<button data-action="keep-boost" data-keep="${slot}">Только ${who} (+${fmt(u.boost)}%)</button>`;
+    });
+    box.innerHTML = `<b>Несколько заливов ATB</b>
+      <p>Каждый из этих монстров заливает всю команду один раз. Если заливает один, выбери его, чтобы обнулить остальные заливы.</p>
+      <div>${choices.join('')}</div>`;
   }
 
   function readNumber(key, text) {
@@ -264,6 +285,7 @@
           issue ||= e.message;
         }
       }
+      showBoosters(section, team);
       const teamBuff = team.units.some(u => u.buffTurns && !u.buffSelf);
       for (const row of section.querySelectorAll('.unit')) {
         const u = team.units[row.dataset.slot];
@@ -312,11 +334,10 @@
     SwBattle.save(config);
     if (resetView) selectedTurn = selectedTick = null;
     if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
-    const firstCast = run.turns.findIndex(f => f.cast);
-    const focus = selectedTurn ?? insight.position ?? (firstCast >= 0 && firstCast + 1 < run.turns.length ? firstCast + 1 : 0);
-    page = Math.floor(focus / pageSize);
-    if (selectedTick !== null) followTick(selectedTick);
-    else display(run.turns[focus].tick);
+    // A skill can land on a tick where nobody gets a turn.
+    const firstCast = run.turns.find(f => f.cast || f.boost);
+    const focus = run.turns[selectedTurn ?? insight.position];
+    display(selectedTick ?? focus?.tick ?? (firstCast && run.frames[firstCast.tick + 1]?.tick) ?? run.turns[0].tick);
     renderAdvice();
   }
 
@@ -354,8 +375,8 @@
     }
     const a = run.units[ally], b = run.units[enemy.actor];
     $('#summary').textContent = increase ? label(a) + ' +' + increase + ' SPD' : 'Тик ' + enemy.tick;
-    const title = position ? `${name(b)} вклинивается на ${enemy.tick}-м тике`
-      : `${name(b)} забирает первый ход`;
+    const title = position ? `${actorName(b)} вклинивается на ${enemy.tick}-м тике`
+      : `${actorName(b)} забирает первый ход`;
     const tieNote = tieIncrease ? ` При +${tieIncrease} SPD шкалы равны, ход решает приоритет.` : '';
     const reason = increase ? `${name(a)} нужно ещё <strong>${increase} SPD</strong> для обгона.${tieNote}`
       : 'Не удалось подобрать прибавку к SPD с сохранением предыдущих ходов.';
@@ -364,6 +385,7 @@
   }
 
   function renderOrder(tick) {
+    page = Math.floor(run.turns.findIndex(f => f.tick >= tick) / pageSize);
     const start = page * pageSize;
     $('#page').textContent = `${start + 1}–${start + pageSize} из ${run.turns.length}`;
     $('[data-action="back"]').disabled = !page;
@@ -375,6 +397,19 @@
       return `<button class="turn side-${u.side}" title="${hint}" aria-label="${hint}" data-turn="${i+start}"
         aria-pressed="${tick === f.tick}">${emblem(u)}<b>${name(u)}</b><span>Тик ${f.tick}${f.cast ? ' ↑' : ''}</span></button>`;
     }).join('');
+  }
+
+  function actorName(u) {
+    const sameName = run.units.some(v => v.side !== u.side && label(v) === label(u));
+    return name(u) + (sameName ? (u.side ? ' (соперник)' : ' (союзник)') : '');
+  }
+
+  function atbBreakdown(f, i) {
+    const u = run.units[i];
+    if (f.appliedATB?.side !== u.side) return '';
+    const change = f.appliedATB.deltas[i];
+    const natural = frameSpeed(u, f, i) * RATES[config.mode];
+    return `<small class="atb-change">${signedPercent(change / 1000)} от навыка · +${percent(natural)} от SPD</small>`;
   }
 
   function display(tick) {
@@ -396,20 +431,22 @@
           ${i === f.actor ? icon('play') : '<i></i>'}<span>${name(u)}</span></div>
         <div class="track"><div style="width:${100*f.bars[i]/scale}%"></div></div>
         <strong>${percent(f.bars[i])}</strong>
-        ${f.remaining[i] || f.stacks[i] ? `<small class="active-buff">↑ ${fmt(frameSpeed(u, f, i))} SPD${f.remaining[i] ? ` · +${u.buffPercent}% · ещё ${duration(f.remaining[i])}` : ''}${f.stacks[i] ? ` · баффов ${f.stacks[i]}` : ''}</small>` : ''}
+        ${atbBreakdown(f, i)}
+        ${f.remaining[i] || f.stacks[i] ? `<small class="active-buff">↑ ${fmt(frameSpeed(u, f, i))} SPD${f.remaining[i] ? ` (+${u.buffPercent}%) · ещё ${duration(f.remaining[i])}` : ''}${f.stacks[i] ? ` · баффов ${f.stacks[i]}` : ''}</small>` : ''}
       </div>`).join('');
 
     let caption = tick === 0 ? 'Начало боя. Шкалы хода пусты.' : 'Пока никто не набрал 100% шкалы.';
     if (f.actor !== -1) {
       const u = run.units[f.actor];
-      const target = f.boost < 0 ? 1 - u.side : u.side;
-      const recipient = config.mode === 'rta' ? (target ? 'у второго пика' : 'у первого пика')
-        : (target ? 'у соперников' : 'у твоей команды');
-      const effect = f.boost ? ` После хода ${recipient} ${signedPercent(f.boost / 1000)} ATB.` : '';
+      const effect = f.boost && tick < last ? ` На тике ${tick + 1} сработает ${f.boost > 0 ? 'залив' : 'снижение'} ATB от ${name(u)}.` : '';
       const reason = f.tie ? 'При равных шкалах решает приоритет.' : 'Шкалы показаны перед ходом.';
       const buff = f.cast ? ` Со следующего тика бафф SPD ${u.buffSelf ? 'на себе' : 'у всей команды'} на ${duration(f.cast)}.` : '';
-      const side = run.units.some(v => v.side !== u.side && label(v) === label(u)) ? (u.side ? ' (соперник)' : ' (союзник)') : '';
-      caption = `<b>Ходит ${name(u)}${side}.</b> ${reason}${effect}${buff}`;
+      caption = `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}`;
+    }
+    if (f.appliedATB) {
+      const source = run.units[f.appliedATB.source];
+      const action = source.boostATB > 0 ? 'Залив ATB' : 'Снижение ATB';
+      caption = `<b>${action} от ${actorName(source)} на тике ${tick}.</b> ${caption}`;
     }
     $('#caption').innerHTML = caption;
   }
@@ -417,14 +454,11 @@
   function followTick(tick) {
     selectedTurn = null;
     selectedTick = tick;
-    const next = run.turns.findIndex(f => f.tick >= tick);
-    page = Math.floor(next / pageSize);
     display(tick);
   }
   function followTurn(index) {
     selectedTurn = index;
     selectedTick = null;
-    page = Math.floor(index / pageSize);
     display(run.turns[index].tick);
   }
 
@@ -513,17 +547,23 @@
       ${f.bars.map((value,i) => `<td class="${i === f.actor ? 'winner side-' + run.units[i].side : ''}">${percent(value)}
         ${f.remaining[i] || f.stacks[i] ? `<small class="table-buff">↑ ${fmt(frameSpeed(run.units[i], f, i))} SPD${f.remaining[i] ? ' · ' + f.remaining[i] + ' х.' : ''}${f.stacks[i] ? ' · баффов ' + f.stacks[i] : ''}</small>` : ''}</td>`).join('')}
       <td>${f.actor === -1 ? '—' : name(run.units[f.actor]) + (f.tie ? ' *' : '')}</td>
-      <td>${f.boost ? signedPercent(f.boost / 1000) : '—'}</td>
+      <td>${f.appliedATB ? atbSource(f.appliedATB) : '—'}</td>
       <td>${f.cast ? (run.units[f.actor].buffSelf ? 'Себе' : 'Всем') + ' · ' + duration(f.cast) : '—'}</td></tr>`).join('');
     const nav = run.frames.length > size ? `<div class="actions">
       <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
       <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
     </div>` : '';
-    modal('Таблица по тикам', `<p>Шкалы до хода. Стрелка показывает скорость с учётом эффектов. «х.» — остаток ходов баффа SPD. Два последних столбца показывают эффекты после действия. Звёздочка означает равенство ATB. Нажми на номер тика, чтобы открыть его на графике.</p>
+    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. В «ATB от навыка» указан источник изменения на этом тике. Бафф SPD накладывается после хода. Стрелка показывает текущую скорость, «х.» — оставшиеся ходы. Звёздочка означает равенство ATB. Нажми на номер тика для подробностей.</p>
       <div class="scroll"><table class="ticks">
-      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th title="${atbHint}">${atbTitle}</th><th>Бафф SPD</th></tr></thead>
+      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th><th>Бафф SPD</th></tr></thead>
       <tbody>${rows}</tbody></table></div>${nav}`, true);
     $('.ticks .marked')?.scrollIntoView({ block: 'center' });
+  }
+
+  function atbSource({ source }) {
+    const u = run.units[source];
+    const amount = u.boostATB > 0 ? signedPercent(u.boostATB / 1000) : 'Снятие до ' + percent(-u.boostATB);
+    return `<span class="side-${u.side} stat">${actorName(u)}</span><br>${amount}`;
   }
 
   function render() {
@@ -601,6 +641,14 @@
       case 'help': modal('Как работает калькулятор', $('#help').innerHTML); break;
       case 'add': pick(side, config.teams[side].units.length); break;
       case 'pick': pick(side, +button.closest('.unit').dataset.slot); break;
+      case 'keep-boost': {
+        const keep = Number(button.dataset.keep);
+        config.teams[side].units.forEach((unit, slot) => {
+          if (slot !== keep && Number.isFinite(unit.boost) && unit.boost > 0) unit.boost = 0;
+        });
+        render();
+        break;
+      }
       case 'apply': {
         const u = run.units[insight.ally];
         const target = config.teams[0].units[u.slot];

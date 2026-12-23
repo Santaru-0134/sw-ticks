@@ -119,6 +119,22 @@ const SwTicks = (() => {
     return actor;
   }
 
+  // Only the immediately preceding tick can supply an ATB skill. A gain
+  // already in the bar stays there until that unit acts or loses ATB.
+  function applyATB(previous, units, bars) {
+    if (!previous.boost) return null;
+    const source = previous.actor;
+    const side = previous.boost > 0 ? units[source].side : 1 - units[source].side;
+    const deltas = units.map((unit, i) => {
+      if (unit.side !== side) return 0;
+      // Pushback cannot remove this tick's natural gain, even on an empty bar.
+      const delta = Math.max(-bars[i], previous.boost * SCALE);
+      bars[i] += delta;
+      return delta / SCALE;
+    });
+    return { source, side, deltas };
+  }
+
   function simulate(config, turnCount = 16) {
     integer(turnCount, 1, 32, 'Число ходов');
     const units = prepare(config);
@@ -128,16 +144,17 @@ const SwTicks = (() => {
     const stacks = units.map(u => u.passive?.initial ?? 0);
     const turnsTaken = units.map(() => 0);
     const crit = units.map(() => 0);
-    const snapshot = (tick, actor) => ({
+    const snapshot = (tick, actor, appliedATB = null) => ({
       tick, actor, bars: bars.map(value => value / SCALE), remaining: remaining.slice(),
       stacks: stacks.slice(),
-      boost: 0, cast: 0, tie: false,
+      appliedATB, boost: 0, cast: 0, tie: false,
     });
     const frames = [snapshot(0, -1)];
     const turns = [];
 
     while (turns.length < turnCount) {
       const tick = frames.length;
+      const appliedATB = applyATB(frames[tick - 1], units, bars);
       for (let i = 0; i < units.length; i++) {
         const multiplier = SCALE + (remaining[i] ? units[i].buffPercent : 0);
         const step = units[i].passive ? units[i].passive.speeds[stacks[i]] * gain : units[i].step;
@@ -145,7 +162,7 @@ const SwTicks = (() => {
         if (bars[i] >= FULL * SCALE) units[i].readyAt ??= tick;
       }
       const actor = chooseActor(bars);
-      const frame = snapshot(tick, actor);
+      const frame = snapshot(tick, actor, appliedATB);
       frames.push(frame);
       if (actor === -1) continue;
 
@@ -164,15 +181,9 @@ const SwTicks = (() => {
       turnsTaken[actor]++;
       if (remaining[actor]) remaining[actor]--;
       if (crit[actor]) crit[actor]--;
-      if (frame.boost || frame.cast) {
-        // The signed ATB effect and SPD buff can target opposite sides.
-        // Resolve pushback against the full bar before the next tick.
-        const targetSide = frame.boost < 0 ? 1 - unit.side : unit.side;
+      if (frame.cast) {
         for (let i = 0; i < units.length; i++) {
-          if (units[i].side === targetSide) {
-            bars[i] = Math.max(0, bars[i] + frame.boost * SCALE);
-          }
-          if (frame.cast && units[i].side === unit.side && (!unit.buffSelf || i === actor)) {
+          if (units[i].side === unit.side && (!unit.buffSelf || i === actor)) {
             remaining[i] = Math.max(remaining[i], frame.cast);
             // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
             if (unit.monsterId === CHILLING && !unit.buffSelf && frame.cast === 2) crit[i] = 2;

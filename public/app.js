@@ -14,40 +14,12 @@
   const duration = turns => turns === 1 ? '1 ход' : turns + ' хода';
   const label = u => u.name.trim() || `Монстр ${u.side + 1}.${u.slot + 1}`;
   const name = u => escape(label(u));
-  const key = 'sw-ticks.battle.v1';
   const dialog = $('#dialog');
   const pageSize = 4;
   const expanded = new WeakSet();
-  let config = restore();
+  let config = SwBattle.restore();
   let run, insight, selectedUnit;
   let page = 0, selectedTurn = null, selectedTick = null;
-
-  function restore() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key));
-      if (saved && saved.teams.every(t => t.units.every(u => typeof u.name === 'string'))) {
-        delete saved.chillingRate; // v0.4–0.5 stored a selectable estimate.
-        // Versions through 0.8 allowed a different totem bonus per team.
-        for (const team of saved.teams) team.tower = 15;
-        if (saved.teams.some(t => t.units.length)) simulate(saved, 1);
-        for (const team of saved.teams) {
-          for (const u of team.units) {
-            if ('monsterId' in u) continue;
-            // Version 0.1 saved only a name and a manually entered base.
-            const exact = SwCatalog.search(u.name).filter(m =>
-              m.name.toLowerCase() === u.name.trim().toLowerCase() && m.speed === u.base);
-            u.monsterId = exact.length === 1 ? exact[0].id : null;
-          }
-        }
-        return saved;
-      }
-    } catch { /* Local storage may be unavailable on file URLs. */ }
-    return exampleBattle();
-  }
-
-  function save() {
-    try { localStorage.setItem(key, JSON.stringify(config)); } catch { /* Offline use is optional. */ }
-  }
 
   function emblem(u) {
     const m = SwCatalog.byId.get(u.monsterId);
@@ -325,18 +297,19 @@
         }
       }
     }
-    $('#error').hidden = !issue && !empty;
-    $('#output').hidden = !$('#error').hidden;
+    $('#error').hidden = !issue;
+    $('#empty').hidden = !empty || !!issue;
+    $('#output').hidden = empty || !!issue;
     if (issue || empty) {
       $('#summary').textContent = issue ? 'Проверь поля' : '';
-      $('#error').textContent = issue || 'Добавь монстра, чтобы увидеть порядок ходов и шкалу хода.';
-      if (!issue) save();
+      $('#error').textContent = issue;
+      if (!issue) SwBattle.save(config);
       return;
     }
     run = simulate(config);
     renderChilling();
     insight = opening(config, run);
-    save();
+    SwBattle.save(config);
     if (resetView) selectedTurn = selectedTick = null;
     if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
     const firstCast = run.turns.findIndex(f => f.cast);
@@ -669,13 +642,8 @@
       case 'confirm-spd':
       case 'confirm-reset':
       case 'confirm-clear': {
-        const oldMode = config.mode;
-        const examples = { 'confirm-spd': 'spd', 'confirm-susano': 'susano', 'confirm-cichlid': 'cichlid' };
-        config = exampleBattle(examples[action]);
-        if (action === 'confirm-clear') {
-          config.mode = oldMode;
-          config.teams.forEach(team => { team.units = []; });
-        }
+        const examples = { 'confirm-reset': 'atb', 'confirm-spd': 'spd', 'confirm-susano': 'susano', 'confirm-cichlid': 'cichlid' };
+        config = action === 'confirm-clear' ? SwBattle.empty(config.mode) : exampleBattle(examples[action]);
         dialog.close();
         render();
         break;

@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#10131b">
   <title>SW Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=0.9.1">
   <script defer src="engine.js"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
   <script defer src="catalog.js"></script>
   <script defer src="picker.js"></script>
   <script defer src="example.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="battle.js"></script>
+  <script defer src="app.js?v=0.9.1"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -79,8 +80,12 @@
         </div></div>
       </section>
       <section id="results" aria-label="Результат расчёта">
+        <div id="empty" class="card" hidden>
+          <h2>Порядок ходов</h2>
+          <p>Добавь монстра в любую команду или выбери готовый состав в «Примерах».</p>
+        </div>
         <div id="error" class="card" role="alert" hidden></div>
-        <div id="output">
+        <div id="output" hidden>
           <div class="card order">
             <div class="panel-top">
               <h2>Порядок ходов</h2>
@@ -110,7 +115,7 @@
         </div>
       </section>
     </div>
-    <footer><span>SW Ticks · v0.9</span></footer>
+    <footer><span>SW Ticks · v0.9.1</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">

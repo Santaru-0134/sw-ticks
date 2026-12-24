@@ -10,7 +10,7 @@ const MonsterPicker = (() => {
   const more = $('#more-results');
   const storageKey = 'sw-ticks.recent.v1';
   const batchSize = 36;
-  let element, matches, position, previous, onChoose;
+  let element, matches, position, previous, onChoose, rememberChoice;
   let recent = [];
   try {
     const ids = JSON.parse(localStorage.getItem(storageKey));
@@ -97,8 +97,10 @@ const MonsterPicker = (() => {
   function choose(index) {
     const m = matches[index];
     if (!m) return;
-    recent = [m.id, ...recent.filter(id => id !== m.id)].slice(0,8);
-    try { localStorage.setItem(storageKey, JSON.stringify(recent)); } catch {}
+    if (rememberChoice) {
+      recent = [m.id, ...recent.filter(id => id !== m.id)].slice(0,8);
+      try { localStorage.setItem(storageKey, JSON.stringify(recent)); } catch {}
+    }
     picker.close();
     onChoose(select(m, previous));
   }
@@ -157,7 +159,8 @@ const MonsterPicker = (() => {
       plus: previous?.plus ?? 0, swift: previous?.swift ?? false, boost: previous?.monsterId ? 0 : previous?.boost ?? 0 });
   };
 
-  function open(unit, callback) {
+  function open(unit, callback, { remember = true } = {}) {
+    rememberChoice = remember;
     picker.classList.remove('manual');
     previous = unit;
     onChoose = callback;

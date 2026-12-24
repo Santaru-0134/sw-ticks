@@ -1,9 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { empty, restore, save } = require('../public/battle');
+const { empty, restore, save, openSession } = require('../public/battle');
 const exampleBattle = require('../tools/battles');
-const { simulate } = require('../public/engine');
+const { simulate, opening } = require('../public/engine');
 
 function storage(legacy = null) {
   const items = new Map([['sw-ticks.battle.v1', legacy]]);
@@ -19,6 +19,51 @@ function oldStart() {
   for (const team of battle.teams) for (const unit of team.units) unit.artifact = 0;
   return battle;
 }
+
+test('guide battle matches the tick table and only speeding up Lushen solves the exercise', () => {
+  const b = openSession('?practice=megan').load();
+  const [megan, lushen] = b.teams[0].units;
+  const run = simulate(b);
+  assert.deepEqual(run.units.map(u => u.monsterId), [15911, 13413, 13912]);
+  assert.deepEqual(run.units.map(u => u.speed), [300, 232, 280]);
+  assert.deepEqual(run.frames[5].bars, [105000, 81200, 98000]);
+  assert.deepEqual(run.frames[6].bars.slice(1), [117440, 117600]);
+  assert.equal(run.frames[6].actor, 2);
+  assert.equal(opening(b, run).increase, 1);
+  megan.plus++;
+  assert.equal(simulate(b).frames[6].actor, 2);
+  megan.plus--;
+  lushen.plus++;
+  const solved = simulate(b);
+  assert.deepEqual(solved.frames[6].bars.slice(1), [117860, 117600]);
+  assert.equal(solved.frames[6].actor, 1);
+  assert.equal(opening(b, solved).status, 'clear');
+});
+
+test('practice edits, clearing, restarting and reloading leave the personal battle intact', () => {
+  const store = storage();
+  const personal = exampleBattle('konamiya');
+  personal.mode = 'rta';
+  openSession('', store).save(personal);
+  const practice = openSession('?practice=megan', store);
+  const source = practice.load();
+  source.teams[0].units[1].plus++;
+  practice.save(source);
+  practice.save(empty());
+  assert.equal(practice.load().teams[0].units[1].plus, 113);
+  assert.deepEqual(openSession('?practice=megan', store).load(), practice.load());
+  assert.deepEqual(openSession('', store).load(), personal);
+  assert.deepEqual(openSession('?practice=unknown', store).load(), personal);
+});
+
+test('practice does not touch battle storage even on the first visit', () => {
+  const calls = [];
+  const trial = openSession('?practice=megan', {
+    getItem(key) { calls.push(key); }, setItem(key) { calls.push(key); },
+  });
+  trial.save(trial.load());
+  assert.deepEqual(calls, []);
+});
 
 test('first visit starts in arena mode with two independent empty teams', () => {
   const battle = restore(storage());

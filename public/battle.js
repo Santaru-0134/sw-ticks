@@ -100,6 +100,26 @@ const SwBattle = (() => {
     catch { /* The calculator still works without storage. */ }
   }
 
-  return { empty, restore, save, editRoster, buffSource, setBuffTurns };
+  function practiceBattle() {
+    const battle = empty();
+    const unit = (id, plus, swift, boost = 0) => ({
+      ...catalog.select(catalog.byId.get(id)), plus, swift, boost,
+    });
+    battle.teams[0].units.push(unit(15911, 189, true, 20), unit(13413, 113, false));
+    battle.teams[1].units.push(unit(13912, 161, true));
+    return battle;
+  }
+
+  // Keep the entire practice session, including edits and clearing, out of personal saves.
+  function openSession(search, storage) {
+    const practice = new URLSearchParams(search).get('practice') === 'megan';
+    return {
+      practice,
+      load: () => practice ? practiceBattle() : restore(storage),
+      save(config) { if (!practice) save(config, storage); },
+    };
+  }
+
+  return { empty, restore, save, openSession, editRoster, buffSource, setBuffTurns };
 })();
 if (typeof module !== 'undefined') module.exports = SwBattle;

@@ -6,19 +6,20 @@
   <meta name="theme-color" content="#10131b">
   <title>SW Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.14.0">
-  <script defer src="engine.js?v=0.14.0"></script>
-  <script defer src="tune.js?v=0.14.0"></script>
+  <link rel="stylesheet" href="styles.css?v=0.15.0">
+  <script defer src="engine.js?v=0.15.0"></script>
+  <script defer src="tune.js?v=0.15.0"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
-  <script defer src="catalog.js?v=0.14.0"></script>
-  <script defer src="picker.js?v=0.14.0"></script>
-  <script defer src="battle.js?v=0.14.0"></script>
-  <script defer src="guide.js?v=0.14.0"></script>
-  <script defer src="app.js?v=0.14.0"></script>
+  <script defer src="catalog.js?v=0.15.0"></script>
+  <script defer src="picker.js?v=0.15.0"></script>
+  <script defer src="battle.js?v=0.15.0"></script>
+  <script defer src="guide.js?v=0.15.0"></script>
+  <script defer src="app.js?v=0.15.0"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.2 12.4 12 13 12 14m0 3h.01"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -51,6 +52,7 @@
   <header class="mast"><div class="wrap">
     <div class="brand"><img src="mark.svg" alt="" width="34" height="34"><b>SW Ticks</b><span>Summoners War</span></div>
     <nav aria-label="Справочная информация">
+      <a href="guide/"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Обучение</a>
       <button data-action="thresholds"><svg class="icon"><use href="#i-grid"/></svg>Пороги SPD</button>
       <button data-action="help"><svg class="icon"><use href="#i-help"/></svg>Справка</button>
     </nav>
@@ -73,6 +75,14 @@
       </div>
     </div>
     <noscript>Для расчёта включите JavaScript в браузере.</noscript>
+    <aside id="practice" aria-label="Учебный бой" hidden>
+      <div>
+        <strong><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Учебный бой</strong>
+        <p>Попробуй добавить Лушену 1 SPD. Твой личный состав не изменится.</p>
+      </div>
+      <button data-action="retry"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Начать заново</button>
+      <a href="./">К своему расчёту <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></a>
+    </aside>
     <nav class="jump" aria-label="Перейти к разделу">
       <a href="#settings"><svg class="icon"><use href="#i-up"/></svg>Команды</a>
       <span id="summary"></span>
@@ -89,6 +99,11 @@
         <div id="empty" class="card" hidden>
           <h2>Порядок ходов</h2>
           <p>Нажми «Подобрать SPD», чтобы собрать команду без вклина. Для ручного расчёта добавь монстра в любую команду.</p>
+          <a class="learn" href="guide/">
+            <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+            <span>Впервые здесь? <b>Пройти обучение</b></span>
+            <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+          </a>
         </div>
         <div id="error" class="card" role="alert" hidden></div>
         <div id="output" hidden>
@@ -121,7 +136,7 @@
         </div>
       </section>
     </div>
-    <footer><span>SW Ticks · Made by Santaru</span><span>v0.14.0</span></footer>
+    <footer><span>SW Ticks · Made by Santaru</span><span>v0.15.0</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">

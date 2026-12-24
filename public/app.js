@@ -82,7 +82,14 @@
   const dialog = $('#dialog');
   const pageSize = 4;
   const expanded = new WeakSet();
-  let config = SwBattle.restore();
+  const session = SwBattle.openSession(location.search);
+  let config = session.load();
+  $('#practice').hidden = !session.practice;
+  if (session.practice) document.title = 'Учебный бой · SW Ticks';
+  if (location.protocol === 'file:') {
+    document.querySelectorAll('a[href="guide/"]').forEach(link => link.href = 'guide/index.html');
+    $('#practice a').href = 'index.html';
+  }
   let run, insight, selectedUnit;
   let page = 0, selectedTurn = null, selectedTick = null;
   const guide = createSpeedGuide({ battle: () => config, render, pick, expanded, setExpanded,
@@ -113,7 +120,7 @@
       render();
       if (guide.active()) return;
       $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`).focus({preventScroll:true});
-    });
+    }, { remember: !session.practice });
   }
 
   const fields = {
@@ -548,14 +555,14 @@
     if (issue || empty) {
       $('#summary').textContent = issue ? 'Проверь поля' : '';
       $('#error').textContent = issue;
-      if (!issue) SwBattle.save(config);
+      if (!issue) session.save(config);
       guide.update(issue);
       return;
     }
     run = simulate(config);
     renderChilling();
     insight = opening(config, run);
-    SwBattle.save(config);
+    session.save(config);
     if (resetView) selectedTurn = selectedTick = null;
     if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
     // A skill can land on a tick where nobody gets a turn.
@@ -932,6 +939,13 @@
         break;
       }
       case 'tune': guide.toggle(); break;
+      case 'retry':
+        if (session.practice) {
+          guide.end();
+          config = session.load();
+          render();
+        }
+        break;
       case 'clear': {
         modal('Очистить команды?', `<p>Все монстры будут удалены, а бонусы команд сброшены.</p>
           <div class="actions"><button data-action="close">Отмена</button>

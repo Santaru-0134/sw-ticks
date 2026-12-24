@@ -6,16 +6,16 @@
   <meta name="theme-color" content="#10131b">
   <title>SW Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.13.0-3">
-  <script defer src="engine.js?v=0.13.0"></script>
-  <script defer src="tune.js?v=0.13.0"></script>
+  <link rel="stylesheet" href="styles.css?v=0.13.1">
+  <script defer src="engine.js?v=0.13.1"></script>
+  <script defer src="tune.js?v=0.13.1"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
-  <script defer src="catalog.js"></script>
-  <script defer src="picker.js?v=0.13.0"></script>
-  <script defer src="battle.js?v=0.13.0"></script>
-  <script defer src="guide.js?v=0.13.0"></script>
-  <script defer src="app.js?v=0.13.0-3"></script>
+  <script defer src="catalog.js?v=0.13.1"></script>
+  <script defer src="picker.js?v=0.13.1"></script>
+  <script defer src="battle.js?v=0.13.1"></script>
+  <script defer src="guide.js?v=0.13.1"></script>
+  <script defer src="app.js?v=0.13.1"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -115,7 +115,7 @@
         </div>
       </section>
     </div>
-    <footer><span>SW Ticks · Made by Santaru</span><span>v0.13.0</span></footer>
+    <footer><span>SW Ticks · Made by Santaru</span><span>v0.13.1</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">
@@ -136,7 +136,7 @@
           <option value="">Все формы</option>
           <option value="2">Второе пробуждение · 2A</option>
           <option value="1">Пробуждённые · 1A</option>
-          <option value="0">Базовые</option>
+          <option value="0">Без пробуждения</option>
         </select>
       </div>
     </div>
@@ -175,7 +175,7 @@
         </li>
         <li>
           <svg class="icon" aria-hidden="true"><use href="#i-speed"/></svg>
-          <div><h3>2. Укажи скорость</h3><p>Введи зелёное число скорости из игры в поле <b class="green">+SPD</b>. Если монстр одет в Swift, активируй соответствующую настройку.</p></div>
+          <div><h3>2. Укажи скорость</h3><p>Введи зелёное число скорости из игры в поле <b class="green">+SPD</b>. Если на монстре надет Swift, нажми на значок комплекта в его строке.</p></div>
         </li>
         <li>
           <svg class="icon" aria-hidden="true"><use href="#i-atb-up"/></svg>
@@ -227,8 +227,8 @@
       </details>
       <details>
         <summary>Поиск, замена и сохранение состава</summary>
-        <p>Нажми на имя или портрет для замены, либо «Добавить монстра» для нового слота. Поиск понимает русские и английские имена и семейства. Попробуй «Калиса», «Kabilla» или «Фурия света». Уточнить поиск можно по стихии и пробуждению.</p>
-        <p>Введи зелёное число из игры в «+SPD». Кнопки «−» и «+» меняют его на единицу. В поле ввода работают стрелки ↓ и ↑. Если надет Swift, поставь галочку.</p>
+        <p>Нажми на имя или портрет для замены, либо «Добавить монстра» для нового слота. Поиск понимает русские и английские имена и семейства. Попробуй «Калиса», «Kabilla» или «Фурия света». Уточнить поиск можно по стихии и пробуждению. В фильтре «Без пробуждения» остаются только монстры без пробуждённой формы.</p>
+        <p>Введи зелёное число из игры в «+SPD». Кнопки «−» и «+» меняют его на единицу. В поле ввода работают стрелки ↓ и ↑. У монстра с комплектом Swift включи его значок. Активный комплект подсвечен зелёным.</p>
         <p>Нажми «Эффекты» у монстра, чтобы настроить базовую SPD, изменение шкалы хода, баф скорости, замедление, артефакты и пассивку Chilling. При замене монстра сохраняются +SPD, Swift и артефакты. База подставляется из каталога, эффекты навыков сбрасываются.</p>
         <p>Нажми на боевую SPD или на «•••», чтобы увидеть расчёт, изменить приоритет или удалить монстра. Эффекты навыков и лидерский бонус задаются вручную.</p>
         <p>Последний корректный состав сохраняется на этом устройстве, если браузер разрешает локальное хранение.</p>
@@ -275,7 +275,7 @@
       <details>
         <summary>Источники данных</summary>
         <p>Характеристики и портреты из <a href="https://swarfarm.com/" target="_blank" rel="noopener noreferrer">SWARFARM</a>. Русские названия сверены по <a href="https://www.libertysw.online/m" target="_blank" rel="noopener noreferrer">LibertySW</a>, <a href="https://www.swlens.io/ru/webapp/bestiary" target="_blank" rel="noopener noreferrer">SWLens</a> и <a href="https://t.me/s/summonersru" target="_blank" rel="noopener noreferrer">каналу Summoners War</a>. Персонажи и изображения принадлежат Com2uS и соответствующим правообладателям.</p>
-        <p>Портреты также получены из <a href="https://github.com/Millet0217/summonerswar-tool/tree/main/icons" target="_blank" rel="noopener noreferrer">архива изображений</a>. Значок бафа скорости взят из <a href="https://summonerswar.spokland.com/game/buff/increase_atk_spd" target="_blank" rel="noopener noreferrer">SpokLand</a>.</p>
+        <p>Портреты также получены из <a href="https://github.com/Millet0217/summonerswar-tool/tree/main/icons" target="_blank" rel="noopener noreferrer">архива изображений</a>. Значок <a href="https://summonerswar.spokland.com/rune/set" target="_blank" rel="noopener noreferrer">комплекта Swift</a> и значок бафа скорости взяты из <a href="https://summonerswar.spokland.com/game/buff/increase_atk_spd" target="_blank" rel="noopener noreferrer">SpokLand</a>.</p>
         <p class="sources">Описание механики в <a href="https://swgt.io/controllers/faq/view?faqEntryID=39" target="_blank" rel="noopener noreferrer">SWGT</a> и <a href="https://elliabot.neocities.org/game_mechanics/attack_bar/" target="_blank" rel="noopener noreferrer">Ellia’s Wiki</a>. Округление Swift и бафа SPD в <a href="https://swcalc.cz/game-mechanics" target="_blank" rel="noopener noreferrer">SWCalc</a>.</p>
       </details>
     </article>

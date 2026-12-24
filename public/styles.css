@@ -112,11 +112,16 @@ h2 .icon { width:22px; height:22px; color:var(--side) }
 .portrait { object-fit:cover; background:var(--field); border:1px solid color-mix(in srgb,var(--tone) 65%,#202634) }
 .switch { display:grid; place-items:center; height:36px; cursor:pointer; position:relative }
 .switch small { display:none }
-.switch input { position:absolute; width:24px; height:24px; opacity:0; cursor:pointer }
-.switch span { border:1.5px solid #4b566c; background:#141925; width:20px; height:20px; border-radius:6px; display:grid; place-items:center }
-.switch .icon { width:16px; height:16px; opacity:0; stroke-width:3 }
-.switch input:checked+span { color:#152815; background:var(--green); border-color:var(--green) }
-.switch input:checked+span .icon { opacity:1 }
+.switch input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.switch span {
+  display:grid; place-items:center; width:30px; height:30px; border-radius:8px;
+  background:var(--field); border:1px solid #394255; transition:background .15s,border-color .15s;
+}
+.switch img { filter:grayscale(1); opacity:.5; pointer-events:none }
+.switch:hover span { border-color:var(--muted) }
+.switch:hover img { opacity:.8 }
+.switch input:checked+span { background:var(--green); border-color:var(--green); box-shadow:0 0 10px #b8f67333 }
+.switch input:checked+span img { opacity:1; filter:brightness(.16) }
 .switch input:focus-visible+span { outline:2px solid white; outline-offset:3px }
 .speed { color:var(--side); font-weight:700; font-size:18px; letter-spacing:-.3px; height:36px }
 .more { height:34px; color:var(--dim) }
@@ -315,8 +320,9 @@ thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:60
   .effect-summary { font-size:11px; margin-top:3px; -webkit-line-clamp:3 }
   .switch { grid-area:2/2; display:flex; gap:6px; justify-content:center; height:32px }
   .switch small { display:inline; color:var(--muted); font-size:12px }
-  .switch span { width:18px; height:18px }
-  .switch input { width:100%; height:100%; margin:0 }
+  .switch span { width:26px; height:26px }
+  .switch img { width:20px; height:20px }
+  .switch input:checked~small { color:var(--green) }
   .effects-toggle { grid-area:2/3/3/-1; height:32px; font-size:12px; gap:3px }
   .more .icon { transform:rotate(90deg) }
 }

@@ -29,13 +29,29 @@ const SwCatalog = (() => {
     10514:['кабилла','кабила'], 20713:['винди'], 20712:['смоки'],
     20714:['мисти'], 20715:['даски'], 12112:['коллин','коллинн'], 12132:['коллин','коллинн'],
   };
-  const all = records.map(([id,name,family,element,form,speed,group,stars]) => {
+  const snapshot = records.map(([id,name,family,element,form,speed,group,stars]) => {
     const familyId = Math.floor(id / 100);
     const familyRu = ru.families[familyId] ?? (name === family ? ru.names[id] : undefined);
     const nameRu = ru.names[id] ?? (name === family ? familyRu : undefined);
     return {id,name,family,element,form,speed,group,stars,familyId,nameRu,familyRu};
   });
+  // Keep the original forms for saved teams. A skill group can include
+  // unrelated variants, so match awakening within one Com2uS family and element.
+  const savedForms = new Map(snapshot.map(m => [m.id, m]));
+  const familyKey = m => m.familyId + '.' + m.element;
+  const awakened = new Set(snapshot.filter(m => m.form > 0).map(familyKey));
+  const all = snapshot.filter(m => m.form !== 0 || !awakened.has(familyKey(m)));
   const byId = new Map(all.map(m => [m.id, m]));
+
+  function savedForm(id) {
+    return savedForms.get(id);
+  }
+
+  function legacyId(name, speed) {
+    const key = name.trim().toLowerCase();
+    const exact = snapshot.filter(m => m.speed === speed && m.name.toLowerCase() === key);
+    return exact.length === 1 ? exact[0].id : null;
+  }
   const variants = new Map();
   const linked = new Map();
   for (const m of all) {
@@ -50,7 +66,7 @@ const SwCatalog = (() => {
     const same = linked.get([m.group, m.element, m.form].join('.'));
     const alternate = same.filter(other => other.id !== m.id).flatMap(other => [other.name,other.nameRu]);
     const aliases = [...(nicknames[m.id] || []), ru.alternate[m.familyId], ...alternate].filter(Boolean);
-    const hasBaseTwin = m.form === 1 && byId.get(m.id - 10)?.name === m.name;
+    const hasBaseTwin = m.form === 1 && savedForm(m.id - 10)?.name === m.name;
     m.badge = m.form === 2 ? '2A' :
       (hasBaseTwin || (m.form === 1 && byId.get(m.id+20)?.form === 2) ? '1A' : '');
     m.title = m.name + (m.form === 2 ? ' 2A' : hasBaseTwin ? ' 1A' : '') +
@@ -71,6 +87,8 @@ const SwCatalog = (() => {
     const formHint = query.match(/([12])[aа](?=\s|$)/i);
     const cleaned = query.replace(/[12][aа](?=\s|$)/ig, ' ').trim();
     const q = normalize(cleaned);
+    // A retired ID must not fuzzy-match a different monster with similar digits.
+    if (/^\d+$/.test(q) && savedForms.has(Number(q)) && !byId.has(Number(q))) return [];
     const sound = phonetic(q);
     const terms = cleaned.split(/\s+/).map(normalize).filter(Boolean).map(t => [t, phonetic(t)]);
     const hot = !q && !element && form === '' && !formHint ? [...recent, ...common] : [];
@@ -112,6 +130,6 @@ const SwCatalog = (() => {
       boost: current?.monsterId === m.id ? current.boost : 0,
     };
   }
-  return { elements, byId, search, select };
+  return { elements, byId, search, select, savedForm, legacyId };
 })();
 if (typeof module !== 'undefined') module.exports = SwCatalog;

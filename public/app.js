@@ -89,7 +89,7 @@
     escape, icon, emblem, memberLabel });
 
   function emblem(u) {
-    const m = SwCatalog.byId.get(u.monsterId);
+    const m = SwCatalog.savedForm(u.monsterId);
     if (m) return MonsterPicker.portrait(m);
     return `<span aria-hidden="true" class="emblem neutral">${escape(Array.from(label(u))[0].toUpperCase())}</span>`;
   }
@@ -388,7 +388,7 @@
 
   function row(u, side, slot) {
     const context = `${side ? 'соперник' : 'команда'}, №${slot + 1}`;
-    const localName = SwCatalog.byId.get(u.monsterId)?.nameRu;
+    const localName = SwCatalog.savedForm(u.monsterId)?.nameRu;
     const fullName = escape(localName && localName !== u.name ? u.name + ' · ' + localName : u.name);
     const panelId = `effects-${side}-${slot}`;
     const open = expanded.has(u);
@@ -401,7 +401,7 @@
       </button>
       ${speedControl(u, context)}
       <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" aria-description="${hints.swift[1]}" ${u.swift ? 'checked' : ''}>
-        <span>${icon('check')}</span><small>Swift</small></label>
+        <span><img src="swift.png" width="23" height="23" alt=""></span><small>Swift</small></label>
       <button class="speed" data-action="details" aria-label="Расчёт SPD, ${context}">—</button>
       <button class="effects-toggle" data-action="effects" aria-controls="${panelId}" aria-expanded="${open}"
         aria-label="Эффекты, лидер и база, ${fullName}, ${context}">Эффекты ${icon('chevron')}</button>
@@ -482,6 +482,7 @@
       for (const row of section.querySelectorAll('.unit')) {
         const slot = +row.dataset.slot;
         const u = team.units[slot];
+        row.querySelector('.switch').title = `Swift · ${u.swift ? 'включён' : 'выключен'} · +25% базовой SPD. Нажми, чтобы ${u.swift ? 'отключить' : 'включить'}.`;
         const buffSelect = row.querySelector('[data-field=buffTurns]');
         buffSelect.disabled = !!source && u !== source;
         buffSelect.value = u.buffTurns || 'off';

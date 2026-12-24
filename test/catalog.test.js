@@ -5,11 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const exampleBattle = require('../tools/battles');
 const engine = require('../public/engine');
-const { search, byId, select, elements } = require('../public/catalog');
+const { search, byId, select, elements, savedForm } = require('../public/catalog');
+const records = require('../public/monsters');
 
 test('every selectable form has a unique ID, title, speed and local PNG', () => {
   const all = search();
-  assert.ok(all.length >= 2005);
+  assert.equal(all.length, 1215);
   assert.equal(byId.size, all.length);
   assert.equal(new Set(all.map(m => m.title)).size, all.length);
   for (const m of all) {
@@ -30,11 +31,30 @@ test('common English, Cyrillic, family, alias and ID searches', () => {
   assert.equal(search('Tiana','Fire').length, 0);
 });
 
-test('forms remain distinct, including 2A and unawakened', () => {
+test('only base forms with an awakened counterpart disappear from the picker', () => {
+  const ids = new Set(records.map(r => r[0]));
+  for (const [id, name,, element, form, speed] of records) {
+    const hidden = form === 0 && (ids.has(id + 10) || ids.has(id + 30));
+    assert.equal(byId.has(id), !hidden, String(id));
+    const saved = savedForm(id);
+    assert.deepEqual([saved.name, saved.element, saved.speed], [name, element, speed]);
+    assert.ok(fs.existsSync(path.join(__dirname, '../public/portraits', id + '.png')));
+  }
+  assert.equal(search('', '', '0').length, 46);
+  assert.equal(search('', '', '1').length, 1084);
+  assert.equal(search('', '', '2').length, 85);
+  assert.equal(search('Slime','Water','0')[0].id, 12201);
+  assert.equal(search('Homunculus','Water')[0].id, 1000111);
+  assert.equal(search('11503').length, 0);
+  assert.equal(search('', '', '', [11503,11533])[0].id, 11533);
+});
+
+test('both awakened forms stay distinct and family searches skip their base form', () => {
   assert.deepEqual(search('Bernard').map(m => m.id), [11533,11513]);
   assert.equal(search('Bernard 2А')[0].form, 2);
   assert.equal(search('Bernard','Wind','1')[0].id, 11513);
-  assert.equal(search('Griffon','Wind','0')[0].id, 11503);
+  assert.deepEqual(search('Griffon','Wind').map(m => m.id), [11533,11513]);
+  assert.equal(search('Griffon','Wind','0').length, 0);
   assert.equal(search('Bernard 2a', '', '1').length, 0);
   assert.equal(search('', '', '', [11533])[0].id, 11533);
 });
@@ -49,7 +69,7 @@ test('Russian localization is independent of phonetic typing', () => {
   ]) assert.equal(search(q)[0]?.id, id, q);
   assert.equal(search('Светильник Джека','Water')[0].name, 'Chilling');
   assert.equal(search('Полярная Королева','Wind')[0].name, 'Tiana');
-  assert.equal(search('Полярная Королева','Wind','0')[0].id, 18903);
+  assert.equal(search('Полярная Королева','Wind','0').length, 0);
   assert.equal(search('Калиса', 'Fire').length, 0);
   assert.equal(search('Калиса','Light','1')[0].speed, 120);
 });

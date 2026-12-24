@@ -88,9 +88,7 @@ const SwBattle = (() => {
           if (u.buffTurns && u !== source) setBuffTurns(team,u,0);
           if ('monsterId' in u) continue;
           // Version 0.1 saved only a name and a manually entered base.
-          const exact = catalog.search(u.name).filter(m =>
-            m.name.toLowerCase() === u.name.trim().toLowerCase() && m.speed === u.base);
-          u.monsterId = exact.length === 1 ? exact[0].id : null;
+          u.monsterId = catalog.legacyId(u.name, u.base);
         }
       }
       return saved;

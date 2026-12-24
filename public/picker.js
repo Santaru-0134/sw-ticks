@@ -56,7 +56,7 @@ const MonsterPicker = (() => {
         title.append(second);
       }
       const family = localized ? m.familyRu : m.family;
-      const sub = [elements[m.element], m.form ? (m.family !== m.name ? family : '') : 'Базовая'];
+      const sub = [elements[m.element], m.form ? (m.family !== m.name ? family : '') : 'Без пробуждения'];
       row.querySelector('.entry-text small').textContent = sub.filter(Boolean).join(' · ');
       row.title = [...new Set([m.name, m.nameRu, m.family, m.familyRu, m.badge,
         elements[m.element], m.stars + '★', m.speed + ' SPD'].filter(Boolean))].join(' · ');

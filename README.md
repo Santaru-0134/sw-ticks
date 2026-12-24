@@ -1,4 +1,4 @@
-# SW Ticks 0.14.0-dev
+# SW Ticks 0.14.0
 
 [Открыть калькулятор](https://santaru-0134.github.io/sw-ticks/)
 

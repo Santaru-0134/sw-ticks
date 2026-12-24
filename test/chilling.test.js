@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { frameSpeed, opening, simulate } = require('../public/engine.js');
-const exampleBattle = require('../public/example.js');
+const exampleBattle = require('../tools/battles');
 
 function mirror(plus) {
   const battle = exampleBattle('susano');

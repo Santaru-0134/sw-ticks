@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { speedBuff, simulate, opening } = require('../public/engine.js');
-const exampleBattle = require('../public/example.js');
+const exampleBattle = require('../tools/battles');
 
 test('only the SPD UP percentage is rounded down, after combining artifacts', () => {
   assert.deepEqual(speedBuff(280), { buffPercent: 30, buffedSpeed: 364 });

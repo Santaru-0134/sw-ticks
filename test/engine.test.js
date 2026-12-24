@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { FULL, RATES, speedParts, frameSpeed, minSpeed, simulate, opening } = require('../public/engine.js');
-const exampleBattle = require('../public/example.js');
+const exampleBattle = require('../tools/battles');
 
 function battle(allies, enemies = [], mode = 'normal') {
   const team = speeds => ({ units: speeds.map(speed => ({

@@ -6,15 +6,16 @@
   <meta name="theme-color" content="#10131b">
   <title>SW Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.10.0">
-  <script defer src="engine.js?v=0.10.0"></script>
+  <link rel="stylesheet" href="styles.css?v=0.11.0-2">
+  <script defer src="engine.js?v=0.11.0-2"></script>
+  <script defer src="tune.js?v=0.11.0-2"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
   <script defer src="catalog.js"></script>
   <script defer src="picker.js"></script>
-  <script defer src="example.js?v=0.10.0"></script>
-  <script defer src="battle.js?v=0.10.0"></script>
-  <script defer src="app.js?v=0.10.0"></script>
+  <script defer src="battle.js?v=0.11.0-2"></script>
+  <script defer src="guide.js?v=0.11.0-2"></script>
+  <script defer src="app.js?v=0.11.0-2"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -72,7 +73,7 @@
       <section class="setup" aria-label="Параметры команд">
         <div id="teams"></div>
         <div class="tools">
-          <button data-action="reset" title="Проверка пассивки Chilling, баффа SPD и изменения шкалы хода"><svg class="icon"><use href="#i-reset"/></svg>Примеры</button>
+          <button data-action="tune" aria-expanded="false"><svg class="icon"><use href="#i-speed"/></svg>Подобрать SPD</button>
           <button data-action="clear"><svg class="icon"><use href="#i-remove"/></svg>Очистить</button>
         </div>
         <div class="aside"><svg class="icon"><use href="#i-info"/></svg><div>
@@ -82,7 +83,7 @@
       <section id="results" aria-label="Результат расчёта">
         <div id="empty" class="card" hidden>
           <h2>Порядок ходов</h2>
-          <p>Добавь монстра в любую команду или выбери готовый состав в «Примерах».</p>
+          <p>Нажми «Подобрать SPD», чтобы собрать команду без вклина. Для ручного расчёта добавь монстра в любую команду.</p>
         </div>
         <div id="error" class="card" role="alert" hidden></div>
         <div id="output" hidden>
@@ -115,7 +116,7 @@
         </div>
       </section>
     </div>
-    <footer><span>SW Ticks · v0.10.0</span></footer>
+    <footer><span>SW Ticks · v0.11.0</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">
@@ -166,6 +167,11 @@
     <div id="content"></div>
   </dialog>
   <template id="help">
+    <h3>Как подобрать SPD без вклина</h3>
+    <p>Нажми «Подобрать SPD». Выбери первого монстра и соперника. Копия повторяет +SPD и Swift первого монстра, пока ты не изменишь их у соперника или не завершишь подбор. Лидерки задаются отдельно.</p>
+    <p>Настрой эффекты первого монстра и добавь союзников в порядке ходов. Проверь цели, Swift и усиление SPD UP у получателей баффа. При нескольких соперниках учитываются все.</p>
+    <p>Первую скорость фиксируем. Остальным подбираем +SPD так, чтобы каждый сходил по порядку до соперника. При равенстве шкал появится предупреждение. Если можно избежать равенства после старта, появится второй вариант.</p>
+    <p>Обычные правки сохраняются сразу. Кнопка «Применить +SPD» заменяет только скорости союзников после первого, в том числе более высокие. Помощник можно закрыть крестиком и запустить снова.</p>
     <h3>Как ввести параметры</h3>
     <p>Нажми на имя или портрет для замены, либо «Добавить монстра» для нового слота. Поиск понимает русские и английские имена и семейства. Попробуй «Калиса», «Kabilla» или «Фурия света». Уточнить поиск можно по стихии и пробуждению.</p>
     <p>Введи зелёное число из игры в «+SPD». Кнопки «−» и «+» меняют его на единицу. В поле ввода работают стрелки ↓ и ↑. Если надет Swift, поставь галочку.</p>

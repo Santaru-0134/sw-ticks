@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { simulate } = require('../public/engine');
 const { editRoster, restore, save } = require('../public/battle');
-const exampleBattle = require('../public/example');
+const exampleBattle = require('../tools/battles');
 const { byId } = require('../public/catalog');
 
 const unit = (speed, effects) => ({ base: 100, plus: speed - 100, ...effects });

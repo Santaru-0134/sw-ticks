@@ -3,7 +3,6 @@ const SwBattle = (() => {
   'use strict';
   const { simulate, RATES } = typeof module !== 'undefined' ? require('./engine') : SwTicks;
   const catalog = typeof module !== 'undefined' ? require('./catalog') : SwCatalog;
-  const example = typeof module !== 'undefined' ? require('./example') : exampleBattle;
   const key = 'sw-ticks.battle.v2';
 
   function empty(mode = 'normal') {
@@ -38,7 +37,19 @@ const SwBattle = (() => {
     if (!raw) return null;
     // v0.9 saved Tiana even without user interaction. Match only the exact
     // demo, including the zero artifact fields added by the first render.
-    const demo = example('atb');
+    const demo = {
+      mode: 'normal',
+      teams: [
+        { lead: 0, tower: 15, units: [
+          { monsterId: 18913, name: 'Tiana',   base: 96,  plus: 189, swift: true,  boost: 30 },
+          { monsterId: 19411, name: 'Galleon', base: 108, plus: 127, swift: false, boost: 0 },
+          { monsterId: 14412, name: 'Zaiross', base: 98,  plus: 121, swift: false, boost: 0 },
+        ] },
+        { lead: 0, tower: 15, units: [
+          { monsterId: 19713, name: 'Triton',  base: 116, plus: 164, swift: true,  boost: 0 },
+        ] },
+      ],
+    };
     if (raw === JSON.stringify(demo)) return null;
     for (const team of demo.teams) for (const unit of team.units) unit.artifact = 0;
     return raw === JSON.stringify(demo) ? null : raw;

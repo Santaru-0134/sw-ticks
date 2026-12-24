@@ -20,6 +20,8 @@
   let config = SwBattle.restore();
   let run, insight, selectedUnit;
   let page = 0, selectedTurn = null, selectedTick = null;
+  const guide = createSpeedGuide({ battle: () => config, render, pick, expanded, setExpanded,
+    escape, icon, emblem, memberLabel });
 
   function emblem(u) {
     const m = SwCatalog.byId.get(u.monsterId);
@@ -27,7 +29,7 @@
     return `<span aria-hidden="true" class="emblem neutral">${escape(Array.from(label(u))[0].toUpperCase())}</span>`;
   }
 
-  function pick(side, slot) {
+  function pick(side, slot, onPicked) {
     const units = config.teams[side].units;
     if (slot >= MAX_UNITS) return;
     MonsterPicker.open(units[slot], chosen => {
@@ -42,7 +44,9 @@
         if (expanded.has(current)) expanded.add(next);
         SwBattle.editRoster(config, side, list => { list[slot] = next; });
       }
+      onPicked?.();
       render();
+      if (guide.active()) return;
       $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`).focus({preventScroll:true});
     });
   }
@@ -116,6 +120,7 @@
   function stepSpeed(row, delta) {
     if (row.querySelector(`[data-step="${delta}"]`).disabled) return;
     const input = row.querySelector('[data-field="plus"]');
+    guide.detach(input);
     input.value = Number(input.value) + delta;
     calculate();
     if (document.activeElement === input) input.select();
@@ -312,6 +317,7 @@
     for (const section of document.querySelectorAll('.team')) {
       const side = +section.dataset.side;
       const team = config.teams[side];
+      if (side === 1) guide.sync();
       for (const input of section.querySelectorAll('.bonuses select, .number input')) {
         const key = input.dataset.field;
         const unit = input.closest('.unit');
@@ -370,6 +376,7 @@
       $('#summary').textContent = issue ? 'Проверь поля' : '';
       $('#error').textContent = issue;
       if (!issue) SwBattle.save(config);
+      guide.update(issue);
       return;
     }
     run = simulate(config);
@@ -384,6 +391,7 @@
     const focus = run.turns[selectedTurn ?? insight.position];
     display(selectedTick ?? focus?.tick ?? (firstCast && run.frames[firstCast.tick + 1]?.tick) ?? run.turns[0].tick);
     renderAdvice();
+    guide.update();
   }
 
   function renderChilling() {
@@ -623,6 +631,8 @@
 
   $('#teams').addEventListener('input', event => {
     const input = event.target;
+    if (input.closest('.guide')) return;
+    guide.detach(input);
     const row = input.closest('.unit');
     if (row) {
       const side = +input.closest('.team').dataset.side;
@@ -632,7 +642,14 @@
         if (input.value === 'team') delete unit.leadOverride;
         else unit.leadOverride = Number(input.value);
       }
-      if (input.dataset.field === 'swift') unit.swift = input.checked;
+      if (input.dataset.field === 'swift') {
+        unit.swift = input.checked;
+        // A newly added follower has no runes entered yet. Use the Swift
+        // set's own green SPD until the guide supplies the tuned value.
+        if (guide.active() && side === 0 && slot > 0 && unit.swift && unit.plus === 0 && Number.isInteger(unit.base)) {
+          row.querySelector('[data-field=plus]').value = Math.ceil(unit.base / 4);
+        }
+      }
       if (input.dataset.field === 'chilling') unit.chilling = input.value;
       if (input.dataset.field === 'buffTurns') {
         unit.buffTurns = input.value === 'off' ? 0 : Number(input.value);
@@ -723,30 +740,16 @@
         render();
         break;
       }
-      case 'reset': {
-        modal('Примеры', `<p>Выбранный пример заменит текущие составы и режим боя.</p>
-          <div class="examples">
-            <button data-action="confirm-konamiya"><b>Konamiya → Lushen</b><span>Berenice заливает всей команде 30% ATB, затем Konamiya даёт 100% только Lushen.</span></button>
-            <button data-action="confirm-cichlid"><b>Chilling против Cichlid</b><span>Чиллинг +204 в атаке, Циклид +230 в защите. Проверь, сколько SPD нужно Чиллингу для первого хода.</span></button>
-            <button data-action="confirm-susano"><b>Susano · Chilling · Icaru 2A</b><span>Одинаковые Chilling на Swift, Will и Shield. Сравни +217 и +218 SPD у Icaru.</span></button>
-            <button data-action="confirm-spd"><b>Adriana · Бафф SPD</b><span>Измени артефакты Galleon с 24% на 23% и проверь, кто ходит на шестом тике.</span></button>
-            <button data-action="confirm-atb"><b>Tiana · ${atbTitle}</b><span>Добавь Zaiross 3 SPD, чтобы опередить Triton.</span></button>
-          </div>`);
-        break;
-      }
+      case 'tune': guide.toggle(); break;
       case 'clear': {
         modal('Очистить команды?', `<p>Все монстры будут удалены, а бонусы команд сброшены.</p>
           <div class="actions"><button data-action="close">Отмена</button>
           <button class="primary" data-action="confirm-clear">Очистить</button></div>`);
         break;
       }
-      case 'confirm-konamiya':
-      case 'confirm-cichlid':
-      case 'confirm-susano':
-      case 'confirm-spd':
-      case 'confirm-atb':
       case 'confirm-clear': {
-        config = action === 'confirm-clear' ? SwBattle.empty(config.mode) : exampleBattle(action.slice('confirm-'.length));
+        guide.end();
+        config = SwBattle.empty(config.mode);
         dialog.close();
         render();
         break;

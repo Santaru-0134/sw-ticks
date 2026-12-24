@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const exampleBattle = require('../public/example');
+const exampleBattle = require('../tools/battles');
 const engine = require('../public/engine');
 const { search, byId, select, elements } = require('../public/catalog');
 

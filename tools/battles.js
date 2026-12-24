@@ -1,3 +1,4 @@
+// Regression inputs for the simulator and old local saves. Never loaded on the site.
 function exampleBattle(kind = 'atb') {
   if (kind === 'konamiya') {
     return {
@@ -71,4 +72,4 @@ function exampleBattle(kind = 'atb') {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = exampleBattle;
+module.exports = exampleBattle;

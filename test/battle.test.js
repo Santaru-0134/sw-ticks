@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { empty, restore, save } = require('../public/battle');
-const exampleBattle = require('../public/example');
+const exampleBattle = require('../tools/battles');
 
 function storage(legacy = null) {
   const items = new Map([['sw-ticks.battle.v1', legacy]]);

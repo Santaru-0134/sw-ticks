@@ -205,16 +205,25 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       if (!issue) warning = advice();
     } else if (step === 'effects') {
       expand(0,scroll);
-      title = 'Что даёт первый монстр?';
-      text = 'Выбери эффект или заполни поля ниже.';
-      if (first.boost > 0) text += ' Укажи процент залива.';
-      if (first.buffTurns) text += ' Задай длительность бафа.';
-      if (first.slowTurns || (count > 1 && (first.boost || first.buffTurns))) text += ' Проверь цели под полями.';
+      const area = row(0);
       const caster = SwBattle.buffSource(battle().teams[0]);
       const locked = caster && caster !== first;
+      const available = SwBattle.allySkillsFor(first.monsterId).filter(s => !locked || !s.effects.buffTurns);
+      const selected = available.find(s => SwBattle.matchesSkill(first, { side: 0, slot: 0 }, s));
+      title = 'Что даёт первый монстр?';
+      if (selected) {
+        text = `Эффекты S${selected.slot} уже настроены. Можешь изменить их вручную или нажать «Далее».`;
+      } else {
+        text = available.length
+          ? 'Нажми на нужный навык под портретом или настрой эффекты вручную.'
+          : 'Выбери эффект и настрой его вручную в полях ниже.';
+        if (count === 1 && available.some(s => Object.values(s.effects).some(e => e.target === 'ally'))) {
+          text += ' Чтобы выбрать союзника целью, сначала добавь его в команду.';
+        }
+        if (first.slowTurns || (count > 1 && (first.boost || first.buffTurns))) text += ' Проверь цели под полями.';
+      }
       if (locked) text += ` Баф SPD уже даёт ${escape(caster.name)}.`;
       extra = button('boost','Залив ATB') + (locked ? '' : button('buff','Баф SPD') + button('both','Оба эффекта'));
-      const area = row(0);
       mark(area.querySelector('.number.boost'),area.querySelector('[data-field=buffTurns]:enabled'),
         area.querySelector('[data-field=slowTurns]'),area.querySelector('.effect-targets:not(:empty)'));
       optional = true;
@@ -230,7 +239,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
     } else if (step === 'targets') {
       expand(0,scroll);
       title = 'Проверь цели';
-      text = 'По умолчанию эффект получает вся команда. Для одной цели нажми на кнопку под полями и выбери портрет.';
+      text = 'Под полями указано, кто получит каждый эффект. Чтобы сменить цель, нажми на неё и выбери получателя.';
       mark(row(0).querySelector('.effect-targets'));
       optional = true;
     } else if (step === 'artifacts') {

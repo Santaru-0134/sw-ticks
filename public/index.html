@@ -6,16 +6,16 @@
   <meta name="theme-color" content="#10131b">
   <title>SW Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.12.1">
-  <script defer src="engine.js?v=0.12.1"></script>
-  <script defer src="tune.js?v=0.12.1"></script>
+  <link rel="stylesheet" href="styles.css?v=0.12.2">
+  <script defer src="engine.js?v=0.12.2"></script>
+  <script defer src="tune.js?v=0.12.2"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
   <script defer src="catalog.js"></script>
   <script defer src="picker.js"></script>
-  <script defer src="battle.js?v=0.12.1"></script>
-  <script defer src="guide.js?v=0.12.1"></script>
-  <script defer src="app.js?v=0.12.1"></script>
+  <script defer src="battle.js?v=0.12.2"></script>
+  <script defer src="guide.js?v=0.12.2"></script>
+  <script defer src="app.js?v=0.12.2"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,7 +40,6 @@
     <symbol id="i-remove" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path d="M5 16 2 6l6 4 4-7 4 7 6-4-3 10zM6 20h12"/></symbol>
     <symbol id="i-speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 13h1m1-5 1 1m3-3v1"/></symbol>
-    <symbol id="i-spd-up" viewBox="0 0 24 24"><path d="m5 11 7-7 7 7M5 19l7-7 7 7"/></symbol>
     <symbol id="i-spd-down" viewBox="0 0 24 24"><path d="m5 5 7 7 7-7M5 13l7 7 7-7"/></symbol>
     <symbol id="i-atb-up" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0M12 19V8m-4 4 4-4 4 4"/></symbol>
     <symbol id="i-chain" viewBox="0 0 24 24"><path d="M4 5h12a4 4 0 0 1 0 8H8a3 3 0 1 0 0 6h12m-3-3 3 3-3 3"/><circle cx="4" cy="5" r="1.5"/></symbol>
@@ -119,7 +118,7 @@
         </div>
       </section>
     </div>
-    <footer><span>SW Ticks · v0.12.1</span></footer>
+    <footer><span>SW Ticks · v0.12.2</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">
@@ -195,7 +194,7 @@
     <h3>Замедление и длительность эффектов</h3>
     <p>В «Эффектах» выбери «Замедление −30%» на 1–3 хода. Нажми «Замедление → Всем врагам», чтобы выбрать одного соперника. Замедление снижает прирост ATB и сохраняет накопленную шкалу. Артефакты SPD UP его не усиливают.</p>
     <p>Оба эффекта скорости начинаются на следующем тике после первого хода источника. Срок уменьшается после каждого хода цели. Повторное замедление сохраняет больший срок. При пересечении ускорения и замедления действует последнее наложенное. Если оно закончится раньше, снова действует оставшееся.</p>
-    <p>Значки на карточках показывают эффекты навыка. Наведи курсор на значок, чтобы увидеть подробности. На графике и в таблице тиков зелёные стрелки отмечают активный бафф SPD, красные — замедление.</p>
+    <p>Под именем монстра показаны залив ATB и бафф SPD, которые он получит. Наведи курсор на значок, чтобы увидеть источник. В порядке ходов значки показывают применённый навык. На графике и в таблице тиков бегущий человечек отмечает бафф SPD, красные стрелки — замедление.</p>
     <p>Последний корректный состав сохраняется на этом устройстве, если браузер разрешает локальное хранение.</p>
     <h3>Пассивка Chilling</h3>
     <p>Введи зелёную скорость из игры и укажи стартовые баффы. Калькулятор добавит по 19,8 SPD за каждый бафф до округления боевой скорости. Will и Shield вместе дают +39,6 SPD.</p>

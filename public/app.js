@@ -223,7 +223,8 @@
   }
 
   function effectIcon(type, hint) {
-    return `<span class="effect-icon ${type}" role="img" aria-label="${escape(hint)}" title="${escape(hint)}">${icon(type)}</span>`;
+    const graphic = type === 'spd-up' ? '<img src="spd-up.png" alt="">' : icon(type);
+    return `<span class="effect-icon ${type}" role="img" aria-label="${escape(hint)}" title="${escape(hint)}">${graphic}</span>`;
   }
 
   // In the editor these describe the skill. In the turn strip, show it
@@ -249,8 +250,36 @@
     return effects;
   }
 
-  function updateEffectSummary(row, u) {
-    const effects = skillEffects(u);
+  // Show incoming allied effects once per recipient, even on the caster.
+  // Multiple ATB skills land on separate ticks, so keep their amounts separate.
+  function receivedEffects(team, side, slot) {
+    const effects = [];
+    function badge(type, hint, value) {
+      const mark = effectIcon(type,hint);
+      effects.push({ hint, mark, compact:mark + escape(value) });
+    }
+    const boosts = [];
+    for (const [index, caster] of team.units.entries()) {
+      if (Number.isFinite(caster.boost) && caster.boost > 0 && targets(caster.boostTarget,side,slot)) {
+        boosts.push({ from:memberLabel(side,index), amount:signedPercent(caster.boost) });
+      }
+    }
+    if (boosts.length) {
+      const hint = boosts.map(b => `Залив ATB ${b.amount} от ${b.from}`).join(' · ');
+      badge('atb-up',hint,boosts.length === 1 ? boosts[0].amount : `×${boosts.length}`);
+    }
+    const source = SwBattle.buffSource(team);
+    if (source && targets(source.buffTarget,side,slot)) {
+      const from = memberLabel(side,team.units.indexOf(source));
+      badge('spd-up',`Бафф SPD на ${duration(source.buffTurns)} от ${from}`,source.buffTurns + ' х.');
+    }
+    return effects;
+  }
+
+  function updateEffectSummary(row, u, side, slot) {
+    const skills = skillEffects(u);
+    const effects = receivedEffects(config.teams[side],side,slot)
+      .concat(skills.filter(e => e.type === 'down' || e.type === 'spd-down'));
     const extra = [];
     if (u.leadOverride != null) extra.push(u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`);
     if (Number.isFinite(u.artifact) && u.artifact > 0) extra.push(`Арт. +${u.artifact}%`);
@@ -260,11 +289,12 @@
     const text = [...effects.map(e => e.hint), ...extra].join(' · ');
     const summary = row.querySelector('.effect-summary');
     const compact = effects.length + extra.length > 2;
-    const badges = effects.map(e => compact ? e.mark : e.compact);
+    const badges = effects.map(e => effects.length > 2 ? e.mark : e.compact);
     const notes = compact && extra.length > 1 ? [`ещё ${extra.length}`] : extra;
-    summary.innerHTML = [...badges,...notes.map(escape)].join(' ');
+    summary.innerHTML = [...badges,...notes.map(escape)].map(item => `<span>${item}</span>`).join(' ');
     summary.title = text;
-    row.querySelector('.effects-toggle').title = text || 'Лидер, база, изменение шкалы хода, эффекты SPD и артефакты';
+    const settings = [...skills.map(e => e.hint), ...extra].join(' · ');
+    row.querySelector('.effects-toggle').title = settings || 'Лидер, база, изменение шкалы хода, эффекты SPD и артефакты';
   }
 
   // Use the simulator's effective state for this recipient, including
@@ -397,7 +427,7 @@
         row.querySelector('[data-field="leadOverride"] option[value="team"]').textContent = `Как у команды (${fmt(team.lead)}%)`;
         updateSpeedButtons(row, u);
         updateTargets(row, u);
-        updateEffectSummary(row, u);
+        updateEffectSummary(row, u, side, slot);
         if (row.querySelector('.unit-settings [aria-invalid]')) setExpanded(row, u, true);
         const output = row.querySelector('.speed');
         const preview = row.querySelector('.preview output');
@@ -675,7 +705,7 @@
       <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
       <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
     </div>` : '';
-    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Зелёные стрелки — ускорение, красные — замедление. Рядом указано, сколько ходов осталось. Эффекты в правом столбце начнут действовать со следующего тика. Звёздочка означает равенство ATB.</p>
+    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Бегущий человечек — ускорение, красные стрелки — замедление. Рядом указано, сколько ходов осталось. Эффекты в правом столбце начнут действовать со следующего тика. Звёздочка означает равенство ATB.</p>
       <div class="scroll"><table class="ticks">
       <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th>
       <th>${effectIcon('spd-up','Навык SPD · действует со следующего тика')}</th></tr></thead>

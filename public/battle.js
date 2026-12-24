@@ -9,6 +9,19 @@ const SwBattle = (() => {
     return { mode, teams: [0, 1].map(() => ({ lead: 0, tower: 15, units: [] })) };
   }
 
+  function buffSource(team) {
+    return team.units.find(u => u.buffTurns > 0);
+  }
+
+  // Both the editor and guided shortcuts use the same per-team lock.
+  function setBuffTurns(team, unit, turns) {
+    const source = buffSource(team);
+    if (turns && source && source !== unit) return false;
+    unit.buffTurns = turns;
+    if (!turns) delete unit.buffTarget;
+    return true;
+  }
+
   // Follow the actual recipient across reordering. Losing a target must
   // never turn a single-target skill into a team-wide one.
   function editRoster(battle, side, edit) {
@@ -17,7 +30,7 @@ const SwBattle = (() => {
     edit(units);
     for (const team of battle.teams) {
       for (const u of team.units) {
-        for (const [field, effect] of [['boostTarget', 'boost'], ['buffTarget', 'buffTurns']]) {
+        for (const [field, effect] of [['boostTarget', 'boost'], ['buffTarget', 'buffTurns'], ['slowTarget', 'slowTurns']]) {
           const target = u[field];
           if (target?.side !== side) continue;
           const slot = units.indexOf(before[target.slot]);
@@ -67,9 +80,12 @@ const SwBattle = (() => {
       for (const team of saved.teams) team.tower = 15;
       if (saved.teams.some(t => t.units.length)) simulate(saved, 1);
       for (const [side, team] of saved.teams.entries()) {
+        const source = buffSource(team);
         for (const [slot, u] of team.units.entries()) {
           if (u.buffSelf) u.buffTarget = { side, slot };
           delete u.buffSelf;
+          // Older saves could have multiple casters. Keep the top one.
+          if (u.buffTurns && u !== source) setBuffTurns(team,u,0);
           if ('monsterId' in u) continue;
           // Version 0.1 saved only a name and a manually entered base.
           const exact = catalog.search(u.name).filter(m =>
@@ -86,6 +102,6 @@ const SwBattle = (() => {
     catch { /* The calculator still works without storage. */ }
   }
 
-  return { empty, restore, save, editRoster };
+  return { empty, restore, save, editRoster, buffSource, setBuffTurns };
 })();
 if (typeof module !== 'undefined') module.exports = SwBattle;

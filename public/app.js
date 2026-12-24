@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { FULL, RATES, MAX_UNITS, MAX_PLUS, CHILLING,
+  const { FULL, RATES, MAX_UNITS, MAX_PLUS, CHILLING, SPD_DOWN,
     leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, targets, simulate, opening } = SwTicks;
   const $ = selector => document.querySelector(selector);
   const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
@@ -126,16 +126,19 @@
     if (document.activeElement === input) input.select();
   }
 
+  function durationOptions(value) {
+    return '<option value="off">Нет</option>' + [1,2,3].map(n =>
+      `<option value="${n}" ${n === value ? 'selected' : ''}>${duration(n)}</option>`).join('');
+  }
+
   function buffControls(u, context) {
-    const choices = [1,2,3].map(n =>
-      `<option value="${n}" ${n === u.buffTurns ? 'selected' : ''}>${duration(n)}</option>`);
     return `<div class="effects">
       <div>База ${field('base',u.base,context)}</div>
       <div title="${atbHint}">ATB от навыка ${field('boost',u.boost ?? 0,context)}</div>
       <label title="Накладывает бафф SPD после своего первого хода">
         Бафф SPD
         <select data-field="buffTurns" aria-label="Даёт бафф SPD на первом ходу, ${context}">
-          <option value="off">Нет</option>${choices.join('')}
+          ${durationOptions(u.buffTurns)}
         </select>
       </label>
       <div title="Сумма SPD UP с обоих артефактов этого монстра">
@@ -174,17 +177,22 @@
     }
     const atb = Number.isFinite(u.boost) && u.boost !== 0;
     const html = (atb ? control('boostTarget', 'ATB', u.boost < 0 ? 'Всем врагам' : 'Всем') : '')
-      + (u.buffTurns ? control('buffTarget', 'SPD', 'Всем') : '');
+      + (u.buffTurns ? control('buffTarget', 'SPD', 'Всем') : '')
+      + (u.slowTurns ? control('slowTarget', 'Замедление', 'Всем врагам') : '');
     if (box.rendered !== html) {
       box.innerHTML = html;
       box.rendered = html;
     }
   }
 
+  function enemyTarget(u, field) {
+    return field === 'slowTarget' || (field === 'boostTarget' && u.boost < 0);
+  }
+
   function chooseTarget(side, slot, field) {
     selectedUnit = { side, slot, field };
     const source = config.teams[side].units[slot];
-    const enemy = field === 'boostTarget' && source.boost < 0;
+    const enemy = enemyTarget(source, field);
     const recipientSide = enemy ? 1 - side : side;
     const list = config.teams[recipientSide].units;
     const selected = source[field]?.slot ?? -1;
@@ -195,7 +203,8 @@
     const all = option(-1, icon('grid'), enemy ? 'Всем противникам' : 'Всей команде');
     const choices = list.map((u, i) =>
       option(i, emblem(u), u === source ? 'Себе' : memberLabel(recipientSide, i)));
-    const title = field === 'buffTarget' ? 'Кому дать бафф SPD?' : enemy ? 'Кому снизить ATB?' : 'Кому залить ATB?';
+    const title = field === 'slowTarget' ? 'Кого замедлить?' :
+      field === 'buffTarget' ? 'Кому дать бафф SPD?' : enemy ? 'Кому снизить ATB?' : 'Кому залить ATB?';
     modal(title, `<div class="target-options side-${recipientSide}">${all}${choices.join('')}</div>`);
   }
 
@@ -213,32 +222,65 @@
     </div>`;
   }
 
+  function effectIcon(type, hint) {
+    return `<span class="effect-icon ${type}" role="img" aria-label="${escape(hint)}" title="${escape(hint)}">${icon(type)}</span>`;
+  }
+
+  // In the editor these describe the skill. In the turn strip, show it
+  // only on the action that actually casts it.
+  function skillEffects(u, frame) {
+    const effects = [];
+    const amount = frame ? frame.boost / 1000 : u.boost;
+    const up = frame ? frame.cast : u.buffTurns;
+    const down = frame ? frame.slowCast : u.slowTurns;
+    function add(type, text, target, all, compact) {
+      const who = targetLabel(target, u, all);
+      const hint = text + ' → ' + who;
+      const mark = effectIcon(type,hint);
+      const suffix = target ? ' → ' + escape(who) : '';
+      effects.push({ type, hint, mark, who, compact:mark + escape(compact) + suffix });
+    }
+    if (Number.isFinite(amount) && amount) {
+      add(amount > 0 ? 'atb-up' : 'down', (amount > 0 ? 'Залив ATB ' : 'Снижение ATB ') + signedPercent(amount),
+        u.boostTarget, amount > 0 ? 'Всем' : 'Всем врагам', signedPercent(amount));
+    }
+    if (up) add('spd-up','Бафф SPD на ' + duration(up),u.buffTarget,'Всем',up + ' х.');
+    if (down) add('spd-down',`Замедление SPD −${SPD_DOWN}% на ${duration(down)}`,u.slowTarget,'Всем врагам',down + ' х.');
+    return effects;
+  }
+
   function updateEffectSummary(row, u) {
-    const active = [];
-    const atb = Number.isFinite(u.boost) && u.boost !== 0;
-    const shared = atb && u.buffTurns && u.boostTarget && u.buffTarget &&
-      targets(u.buffTarget, u.boostTarget.side, u.boostTarget.slot);
-    if (shared) {
-      active.push(`${signedPercent(u.boost)} и SPD → ${targetLabel(u.boostTarget, u)}`);
-    } else {
-      if (atb) {
-        const group = u.boost > 0 ? `Залив +${fmt(u.boost)}%` : `Снятие ${fmt(-u.boost)}%`;
-        active.push(u.boostTarget ? `ATB ${signedPercent(u.boost)} → ${targetLabel(u.boostTarget, u)}` : group);
-      }
-      if (u.buffTurns) active.push(u.buffTarget ? 'SPD → ' + targetLabel(u.buffTarget, u) : 'SPD\u00a0всем');
-    }
-    if (Number.isFinite(u.artifact) && u.artifact > 0) active.push(`Арт. +${u.artifact}%`);
+    const effects = skillEffects(u);
+    const extra = [];
+    if (u.leadOverride != null) extra.push(u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`);
+    if (Number.isFinite(u.artifact) && u.artifact > 0) extra.push(`Арт. +${u.artifact}%`);
     if (u.monsterId === CHILLING && u.chilling && u.chilling !== 'off') {
-      active.push(u.chilling === 'none' ? 'Пассивка' : chillingOptions[u.chilling]);
+      extra.push(u.chilling === 'none' ? 'Пассивка' : chillingOptions[u.chilling]);
     }
-    const lead = u.leadOverride == null ? '' : u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`;
-    const text = [lead, ...active].filter(Boolean).join(' · ');
+    const text = [...effects.map(e => e.hint), ...extra].join(' · ');
     const summary = row.querySelector('.effect-summary');
-    const compact = active.length > 2 ? [`${active.length} эффекта`] : active;
-    const visible = lead ? [lead, ...(active.length > 1 ? [`ещё ${active.length}`] : active)] : compact;
-    summary.textContent = visible.join(' · ');
+    const compact = effects.length + extra.length > 2;
+    const badges = effects.map(e => compact ? e.mark : e.compact);
+    const notes = compact && extra.length > 1 ? [`ещё ${extra.length}`] : extra;
+    summary.innerHTML = [...badges,...notes.map(escape)].join(' ');
     summary.title = text;
-    row.querySelector('.effects-toggle').title = text || 'Лидер, база, изменение шкалы хода, бафф SPD и артефакты';
+    row.querySelector('.effects-toggle').title = text || 'Лидер, база, изменение шкалы хода, эффекты SPD и артефакты';
+  }
+
+  // Use the simulator's effective state for this recipient, including
+  // ticks when nobody acts. Passive stacks alone never produce SPD UP.
+  function activeSpeed(f, i, compact = false) {
+    const left = f.remaining[i] || f.slowed[i];
+    const stacks = f.stacks[i];
+    if (!left && !stacks) return '';
+    const u = run.units[i];
+    const down = f.slowed[i] > 0;
+    const pct = signedPercent(down ? -SPD_DOWN : u.buffPercent);
+    const hint = `${down ? 'Замедление' : 'Бафф'} SPD ${pct} · ещё ${duration(left)}`;
+    const mark = left ? effectIcon(down ? 'spd-down' : 'spd-up',hint) : '';
+    const turns = !left ? '' : compact ? ` · ${left} х.` : ` (${pct}) · ещё ${duration(left)}`;
+    const passive = stacks ? ` · баффов ${stacks}` : '';
+    return `<small class="${compact ? 'table-buff' : 'active-buff'}${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${passive}</small>`;
   }
 
   function setExpanded(row, unit, open) {
@@ -272,6 +314,10 @@
         ${buffControls(u,context)}
         <div class="unit-bonuses">
           ${unitLeaderSelect(u,context)}
+          <label title="Снижает SPD соперника после первого хода этого монстра">
+            Замедление −${SPD_DOWN}%
+            <select data-field="slowTurns" aria-label="Замедление SPD, ${context}">${durationOptions(u.slowTurns)}</select>
+          </label>
           ${chillingControls(u,context)}
         </div>
       </div>
@@ -335,9 +381,18 @@
           issue ||= e.message;
         }
       }
+      const source = SwBattle.buffSource(team);
       for (const row of section.querySelectorAll('.unit')) {
         const slot = +row.dataset.slot;
         const u = team.units[slot];
+        const buffSelect = row.querySelector('[data-field=buffTurns]');
+        buffSelect.disabled = !!source && u !== source;
+        buffSelect.value = u.buffTurns || 'off';
+        const hint = buffSelect.disabled
+          ? `Бафф SPD уже даёт ${memberLabel(side,team.units.indexOf(source))}. Сначала отключи его у этого монстра.`
+          : 'Накладывает бафф SPD после своего первого хода';
+        buffSelect.parentElement.title = hint;
+        buffSelect.setAttribute('aria-description', hint);
         row.querySelector('[data-field="leadOverride"] option[value="team"]').textContent = `Как у команды (${fmt(team.lead)}%)`;
         updateSpeedButtons(row, u);
         updateTargets(row, u);
@@ -354,7 +409,7 @@
         if (section.querySelector('.bonuses [aria-invalid]') || row.querySelector('[aria-invalid]')) continue;
         try {
           const { speed, raw } = speedParts(u,team);
-          if (team.units.some(v => v.buffTurns && targets(v.buffTarget, side, slot))) {
+          if (source && targets(source.buffTarget, side, slot)) {
             const buff = speedBuff(speed, u.artifact);
             preview.textContent = fmt(buff.buffedSpeed);
             preview.title = `${speed} SPD + ${buff.buffPercent}% при активном баффе`;
@@ -387,7 +442,7 @@
     if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
     // A skill can land on a tick where nobody gets a turn.
     const firstCast = run.turns.find(f => f.boost && run.units[f.actor].boostTarget)
-      ?? run.turns.find(f => f.cast || f.boost);
+      ?? run.turns.find(f => f.cast || f.boost || f.slowCast);
     const focus = run.turns[selectedTurn ?? insight.position];
     display(selectedTick ?? focus?.tick ?? (firstCast && run.frames[firstCast.tick + 1]?.tick) ?? run.turns[0].tick);
     renderAdvice();
@@ -445,10 +500,12 @@
     $('[data-action="forward"]').disabled = start + pageSize >= run.turns.length;
     $('#turns').innerHTML = run.turns.slice(start,start + pageSize).map((f,i) => {
       const u = run.units[f.actor];
-      const cast = f.cast ? ` · Бафф SPD → ${escape(targetLabel(u.buffTarget, u))} · ${duration(f.cast)}` : '';
+      const effects = skillEffects(u,f);
+      const cast = effects.map(e => ' · ' + escape(e.hint)).join('');
       const hint = `${i + start + 1}. ${name(u)} · ${u.side ? 'соперник' : 'союзник'} · тик ${f.tick}${cast}`;
       return `<button class="turn side-${u.side}" title="${hint}" aria-label="${hint}" data-turn="${i+start}"
-        aria-pressed="${tick === f.tick}">${emblem(u)}<b>${name(u)}</b><span>Тик ${f.tick}${f.cast ? ' ↑' : ''}</span></button>`;
+        aria-pressed="${tick === f.tick}">${emblem(u)}<b>${name(u)}</b>
+        <span>Тик ${f.tick}<span class="turn-effects">${effects.map(e => e.mark).join('')}</span></span></button>`;
     }).join('');
   }
 
@@ -486,7 +543,7 @@
         <div class="track"><div style="width:${100*f.bars[i]/scale}%"></div></div>
         <strong>${percent(f.bars[i])}</strong>
         ${atbBreakdown(f, i)}
-        ${f.remaining[i] || f.stacks[i] ? `<small class="active-buff">↑ ${fmt(frameSpeed(u, f, i))} SPD${f.remaining[i] ? ` (+${u.buffPercent}%) · ещё ${duration(f.remaining[i])}` : ''}${f.stacks[i] ? ` · баффов ${f.stacks[i]}` : ''}</small>` : ''}
+        ${activeSpeed(f,i)}
       </div>`).join('');
 
     let caption = tick === 0 ? 'Начало боя. Шкалы хода пусты.' : 'Пока никто не набрал 100% шкалы.';
@@ -495,7 +552,8 @@
       const effect = f.boost && tick < last ? ` На тике ${tick + 1} сработает ${f.boost > 0 ? 'залив' : 'снижение'} ATB от ${name(u)}.` : '';
       const reason = f.tie ? 'При равных шкалах решает приоритет.' : 'Шкалы показаны перед ходом.';
       const buff = f.cast ? ` Бафф SPD → ${escape(targetLabel(u.buffTarget, u))} · ${duration(f.cast)}.` : '';
-      caption = `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}`;
+      const slow = f.slowCast ? ` Замедление −${SPD_DOWN}% → ${escape(targetLabel(u.slowTarget, u, 'Всем врагам'))} · ${duration(f.slowCast)}.` : '';
+      caption = `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}${slow}`;
     }
     if (f.appliedATB) {
       const source = run.units[f.appliedATB.source];
@@ -533,6 +591,7 @@
       const start = frameSpeed(u, run.frames[0], i);
       const active = run.frames.find(f => f.remaining[i]);
       const underBuff = active ? frameSpeed(u, active, i) : null;
+      const slow = run.frames.find(f => f.slowed[i]);
       const gain = RATES[config.mode];
       const lead = leaderBonus(u, team);
       const bonuses = fmt(team.tower + lead + (u.swift ? 25 : 0));
@@ -550,6 +609,8 @@
           <div><dt>Артефакты SPD UP</dt><dd>+${u.artifact ?? 0}%</dd></div>
           <div><dt>Эффект баффа SPD</dt><dd>+${u.buffPercent}%</dd></div>
           <div><dt>SPD под баффом</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
+          ${slow ? `<div><dt>SPD под замедлением</dt><dd>${fmt(frameSpeed(u,slow,i))}</dd></div>
+          <div><dt>ATB за тик под замедлением</dt><dd>${percent(frameSpeed(u,slow,i) * gain)}</dd></div>` : ''}
           <div><dt>ATB за тик на старте</dt><dd>${percent(start * gain)}</dd></div>
           <div><dt>ATB за тик под баффом</dt><dd>${underBuff === null ? '—' : percent(underBuff * gain)}</dd></div>
           <div><dt>Тиков до 100% без эффектов</dt><dd>${u.soloTicks}</dd></div>
@@ -595,20 +656,27 @@
     const start = (pageNumber ?? Math.floor(current / size)) * size;
     const batch = run.frames.slice(start, start + size);
     const heads = run.units.map(u => `<th class="side-${u.side} stat">${name(u)}</th>`).join('');
+    function speedCast(f) {
+      if (!f.cast && !f.slowCast) return '—';
+      return skillEffects(run.units[f.actor],f).filter(e => e.type.startsWith('spd-')).map(e => {
+        const up = e.type === 'spd-up';
+        return `<span title="${escape(e.hint)}">${up ? '↑' : '↓'} ${escape(e.who)} · ${up ? f.cast : f.slowCast} х.</span>`;
+      }).join('<br>');
+    }
     const rows = batch.map(f => `<tr ${current === f.tick ? 'class="marked"' : ''}>
       <th><button data-frame="${f.tick}">${f.tick}</button></th>
       ${f.bars.map((value,i) => `<td class="${i === f.actor ? 'winner side-' + run.units[i].side : ''}">${percent(value)}
-        ${f.remaining[i] || f.stacks[i] ? `<small class="table-buff">↑ ${fmt(frameSpeed(run.units[i], f, i))} SPD${f.remaining[i] ? ' · ' + f.remaining[i] + ' х.' : ''}${f.stacks[i] ? ' · баффов ' + f.stacks[i] : ''}</small>` : ''}</td>`).join('')}
+        ${activeSpeed(f,i,true)}</td>`).join('')}
       <td>${f.actor === -1 ? '—' : actorName(run.units[f.actor]) + (f.tie ? ' *' : '')}</td>
       <td>${f.appliedATB ? atbSource(f.appliedATB) : '—'}</td>
-      <td>${f.cast ? escape(targetLabel(run.units[f.actor].buffTarget, run.units[f.actor])) + ' · ' + duration(f.cast) : '—'}</td></tr>`).join('');
+      <td class="speed-cast">${speedCast(f)}</td></tr>`).join('');
     const nav = run.frames.length > size ? `<div class="actions">
       <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
       <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
     </div>` : '';
-    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. В «ATB от навыка» указан источник изменения на этом тике. Бафф SPD накладывается после хода. Стрелка показывает текущую скорость, «х.» — оставшиеся ходы. Звёздочка означает равенство ATB. Нажми на номер тика для подробностей.</p>
+    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Зелёные стрелки — бафф SPD, красные — замедление. Рядом указаны скорость и оставшиеся ходы цели. В «Навыке SPD» указано, что начнёт действовать со следующего тика. Звёздочка означает равенство ATB.</p>
       <div class="scroll"><table class="ticks">
-      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th><th>Бафф SPD</th></tr></thead>
+      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th><th>Навык SPD</th></tr></thead>
       <tbody>${rows}</tbody></table></div>${nav}`, true);
     $('.ticks .marked')?.scrollIntoView({ block: 'center' });
   }
@@ -652,8 +720,11 @@
       }
       if (input.dataset.field === 'chilling') unit.chilling = input.value;
       if (input.dataset.field === 'buffTurns') {
-        unit.buffTurns = input.value === 'off' ? 0 : Number(input.value);
-        if (!unit.buffTurns) delete unit.buffTarget;
+        SwBattle.setBuffTurns(config.teams[side],unit,input.value === 'off' ? 0 : Number(input.value));
+      }
+      if (input.dataset.field === 'slowTurns') {
+        unit.slowTurns = input.value === 'off' ? 0 : Number(input.value);
+        if (!unit.slowTurns) delete unit.slowTarget;
       }
     }
     calculate();
@@ -713,7 +784,7 @@
         const u = config.teams[side].units[slot];
         const target = +button.dataset.recipient;
         if (target === -1) delete u[field];
-        else u[field] = { side: field === 'boostTarget' && u.boost < 0 ? 1 - side : side, slot: target };
+        else u[field] = { side: enemyTarget(u,field) ? 1 - side : side, slot: target };
         dialog.close();
         calculate();
         $(`[data-side="${side}"] [data-slot="${slot}"] [data-target="${field}"]`).focus({preventScroll:true});

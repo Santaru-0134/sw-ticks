@@ -9,6 +9,7 @@ const SwTicks = (() => {
   const RATES = Object.freeze({ normal: 70, rta: 15, raid: 45 });
   const MAX_PLUS = 500;
   const MAX_UNITS = 6;
+  const SPD_DOWN = 30;
   const CHILLING = 20711;
   // Will + Shield give an estimated 39.6 SPD before the combat-speed ceil.
   const CHILLING_SPD_PER_BUFF = 19.8;
@@ -108,12 +109,14 @@ const SwTicks = (() => {
         const boostATB = hundredths(unit.boost ?? 0, -100, 100, 'Изменение шкалы хода') * 10;
         const buff = speedBuff(parts.speed, unit.artifact);
         const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность баффа SPD');
+        const slowTurns = integer(unit.slowTurns ?? 0, 0, 3, 'Длительность замедления SPD');
         const buffSelf = unit.buffSelf ?? false;
         if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель баффа SPD');
         const buffTarget = buffSelf ? { side, slot } : unit.buffTarget;
         if (boostATB) checkTarget(teams, boostATB < 0 ? 1 - side : side, unit.boostTarget);
         if (buffTurns) checkTarget(teams, side, buffTarget);
-        return { ...unit, ...parts, ...buff, buffTurns, buffSelf, buffTarget, side, slot, step, boostATB, passive,
+        if (slowTurns) checkTarget(teams, 1 - side, unit.slowTarget);
+        return { ...unit, ...parts, ...buff, buffTurns, buffSelf, buffTarget, slowTurns, side, slot, step, boostATB, passive,
           soloTicks: Math.ceil(FULL / step), readyAt: null, actedAt: null };
       });
     });
@@ -121,9 +124,14 @@ const SwTicks = (() => {
     return units;
   }
 
+  // Only one signed modifier can contribute to a unit's speed in a tick.
+  function speedModifier(unit, up, down) {
+    return down ? -SPD_DOWN : up ? unit.buffPercent : 0;
+  }
+
   function frameSpeed(unit, frame, i) {
     const speed = unit.passive ? unit.passive.speeds[frame.stacks[i]] : unit.speed;
-    return speed * (frame.remaining[i] ? 100 + unit.buffPercent : 100) / 100;
+    return speed * (SCALE + speedModifier(unit, frame.remaining[i], frame.slowed[i])) / SCALE;
   }
 
   // Input order is the fallback priority for equal ATB. Never sort in place.
@@ -157,14 +165,20 @@ const SwTicks = (() => {
     const units = prepare(config);
     const gain = rate(config.mode);
     const bars = units.map(() => 0);
+    // Both durations run on the recipient's turns. As in SWGT's modifier
+    // grid, the last assignment wins only on the ticks it covers.
+    const upLeft = units.map(() => 0);
+    const downLeft = units.map(() => 0);
+    const downLast = units.map(() => false);
     const remaining = units.map(() => 0);
+    const slowed = units.map(() => 0);
     const stacks = units.map(u => u.passive?.initial ?? 0);
     const turnsTaken = units.map(() => 0);
     const crit = units.map(() => 0);
     const snapshot = (tick, actor, appliedATB = null) => ({
       tick, actor, bars: bars.map(value => value / SCALE), remaining: remaining.slice(),
-      stacks: stacks.slice(),
-      appliedATB, boost: 0, cast: 0, tie: false,
+      stacks: stacks.slice(), slowed: slowed.slice(),
+      appliedATB, boost: 0, cast: 0, slowCast: 0, tie: false,
     });
     const frames = [snapshot(0, -1)];
     const turns = [];
@@ -173,7 +187,7 @@ const SwTicks = (() => {
       const tick = frames.length;
       const appliedATB = applyATB(frames[tick - 1], units, bars);
       for (let i = 0; i < units.length; i++) {
-        const multiplier = SCALE + (remaining[i] ? units[i].buffPercent : 0);
+        const multiplier = SCALE + speedModifier(units[i], remaining[i], slowed[i]);
         const step = units[i].passive ? units[i].passive.speeds[stacks[i]] * gain : units[i].step;
         bars[i] += step * multiplier;
         if (bars[i] >= FULL * SCALE) units[i].readyAt ??= tick;
@@ -188,6 +202,7 @@ const SwTicks = (() => {
       if (unit.actedAt === null) {
         frame.boost = unit.boostATB;
         frame.cast = unit.buffTurns;
+        frame.slowCast = unit.slowTurns;
       }
       unit.actedAt ??= tick;
       turns.push(frame);
@@ -196,20 +211,25 @@ const SwTicks = (() => {
       // Newly applied SPD changes the next tick, never the current ATB.
       bars[actor] = 0;
       turnsTaken[actor]++;
-      if (remaining[actor]) remaining[actor]--;
+      if (upLeft[actor]) upLeft[actor]--;
+      if (downLeft[actor]) downLeft[actor]--;
       if (crit[actor]) crit[actor]--;
-      if (frame.cast) {
-        for (let i = 0; i < units.length; i++) {
-          if (units[i].side === unit.side && targets(unit.buffTarget, unit.side, units[i].slot)) {
-            remaining[i] = Math.max(remaining[i], frame.cast);
-            // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
-            if (unit.monsterId === CHILLING && !unit.buffTarget && frame.cast === 2) crit[i] = 2;
-          }
-        }
-      }
       for (let i = 0; i < units.length; i++) {
+        const { side, slot } = units[i];
+        if (frame.cast && side === unit.side && targets(unit.buffTarget, side, slot)) {
+          upLeft[i] = Math.max(upLeft[i], frame.cast);
+          downLast[i] = false;
+          // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
+          if (unit.monsterId === CHILLING && !unit.buffTarget && frame.cast === 2) crit[i] = 2;
+        }
+        if (frame.slowCast && side !== unit.side && targets(unit.slowTarget, side, slot)) {
+          downLeft[i] = Math.max(downLeft[i], frame.slowCast);
+          downLast[i] = true;
+        }
+        slowed[i] = downLast[i] || !upLeft[i] ? downLeft[i] : 0;
+        remaining[i] = slowed[i] ? 0 : upLeft[i];
         const passive = units[i].passive;
-        if (!passive || units[i].side !== unit.side) continue;
+        if (!passive) continue;
         stacks[i] = Number(passive.will && turnsTaken[i] === 0)
           + Number(passive.shield && turnsTaken[i] < 3)
           + Number(remaining[i] > 0) + Number(crit[i] > 0);
@@ -239,11 +259,11 @@ const SwTicks = (() => {
     const ally = pending.reduce((a, b) => enemy.bars[b] > enemy.bars[a] ? b : a);
     const scaledGap = Math.round((enemy.bars[enemy.actor] - enemy.bars[ally]) * SCALE);
     const gap = scaledGap / SCALE;
-    // The pending ally has never reset. One extra rune SPD contributes more
-    // on exactly the ticks where this recipient already had the speed buff.
+    // The pending ally has never reset. Weight each extra rune SPD
+    // by this recipient's actual speed modifier on each tick.
     let weight = enemy.tick * SCALE;
     for (let t = 1; t <= enemy.tick; t++) {
-      if (frames[t].remaining[ally]) weight += units[ally].buffPercent;
+      weight += speedModifier(units[ally], frames[t].remaining[ally], frames[t].slowed[ally]);
     }
     const gainPerSpeed = rate(config.mode) * weight;
     const increase = Math.floor(scaledGap / gainPerSpeed) + 1;
@@ -271,7 +291,7 @@ const SwTicks = (() => {
     return result;
   }
 
-  return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING,
+  return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING, SPD_DOWN,
     leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, targets, simulate, opening });
 })();
 

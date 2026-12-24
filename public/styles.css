@@ -204,7 +204,7 @@ td,th { padding:8px; border-bottom:1px solid var(--line) }
 thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:600 }
 .marked { background:#ffffff08 }
 .ticks { white-space:nowrap }
-.ticks td { padding:6px 12px }
+.ticks td { padding:6px 8px }
 .ticks th:first-child { position:sticky; left:0; background:#242b3b; padding:0 }
 .ticks thead th:first-child { z-index:2; padding:8px }
 .ticks button { width:100%; min-width:46px; padding:7px; color:var(--green); text-decoration:underline; text-underline-offset:3px }
@@ -440,7 +440,10 @@ body:has(dialog[open]) { overflow:hidden }
   border:1px solid #343d50; border-radius:7px; padding:0 5px; height:34px; min-width:0;
 }
 .unit-settings select:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+.unit-settings select:disabled { opacity:.5; cursor:not-allowed }
 .unit-settings select:has(option:checked:not([value=off]):not([value=team])) { color:var(--green); border-color:#698b50 }
+.unit-settings select[data-field=slowTurns]:has(option:checked:not([value=off])) { color:var(--red); border-color:#97595c }
+.effect-targets [data-target=slowTarget] { color:var(--red) }
 .unit-settings option { color:var(--ink); background:var(--field) }
 .unit-settings .number { height:34px; font-size:14px }
 .preview { text-align:center }
@@ -456,6 +459,26 @@ body:has(dialog[open]) { overflow:hidden }
 .active-buff,.atb-change { grid-column:2 / -1; font-size:12px; color:var(--green) }
 .atb-change { color:var(--ink) }
 .table-buff { display:block; font-size:12px; color:var(--green) }
+.speed-cast { min-width:105px; white-space:normal; overflow-wrap:anywhere }
+.effect-icon {
+  display:inline-grid; place-items:center; vertical-align:middle; width:17px; height:17px;
+  margin-right:3px; border-radius:5px; background:color-mix(in srgb,currentColor 12%,transparent);
+  color:var(--green); cursor:help; line-height:1;
+}
+.effect-icon.atb-up { color:var(--blue) }
+.effect-icon.spd-down,.effect-icon.down,.active-buff.slowed,.table-buff.slowed { color:var(--red) }
+.effect-icon .icon,.unit-name .effect-icon .icon { display:block; width:14px; height:14px; color:inherit; stroke-width:2.6 }
+.turn-effects { display:inline-flex; vertical-align:middle; gap:3px }
+.turn-effects:not(:empty) { margin-left:3px }
+.turn .effect-icon { margin:0 }
+.effect-summary .effect-icon { vertical-align:-4px }
+@media (max-width:510px) {
+  #turns:has(.effect-icon + .effect-icon) .turn-effects {
+    display:flex; justify-content:center; min-height:14px; margin:2px 0 0;
+  }
+  .turn .effect-icon { width:14px; height:14px }
+  .turn .effect-icon .icon { width:12px; height:12px }
+}
 @media (min-width:971px) and (max-width:1110px), (min-width:511px) and (max-width:570px) {
   .effects { gap:7px; grid-template-columns:.7fr 1.5fr 1.55fr 1fr .95fr }
   .unit-settings select { font-size:12px; padding-inline:2px }

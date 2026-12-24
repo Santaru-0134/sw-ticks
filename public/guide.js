@@ -207,12 +207,16 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       expand(0,scroll);
       title = 'Что даёт первый монстр?';
       text = 'Выбери эффект или заполни поля ниже.';
-      if (first.boost > 0) text += ' Проверь процент залива.';
-      if (first.buffTurns) text += ' Укажи длительность баффа.';
-      if (count > 1 && (first.boost || first.buffTurns)) text += ' Проверь цели под полями.';
-      extra = button('boost','Залив ATB') + button('buff','Бафф SPD') + button('both','Оба эффекта');
+      if (first.boost > 0) text += ' Укажи процент залива.';
+      if (first.buffTurns) text += ' Задай длительность баффа.';
+      if (first.slowTurns || (count > 1 && (first.boost || first.buffTurns))) text += ' Проверь цели под полями.';
+      const caster = SwBattle.buffSource(battle().teams[0]);
+      const locked = caster && caster !== first;
+      if (locked) text += ` Бафф SPD уже даёт ${escape(caster.name)}.`;
+      extra = button('boost','Залив ATB') + (locked ? '' : button('buff','Бафф SPD') + button('both','Оба эффекта'));
       const area = row(0);
-      mark(area.querySelector('.number.boost'),area.querySelector('[data-field=buffTurns]'),area.querySelector('.effect-targets:not(:empty)'));
+      mark(area.querySelector('.number.boost'),area.querySelector('[data-field=buffTurns]:enabled'),
+        area.querySelector('[data-field=slowTurns]'),area.querySelector('.effect-targets:not(:empty)'));
       optional = true;
     } else if (step === 'team') {
       const add = team(0).querySelector('.add');
@@ -311,10 +315,9 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       return render();
     }
     if (['boost','buff','both'].includes(action)) {
+      if (!SwBattle.setBuffTurns(battle().teams[0],first,action === 'boost' ? 0 : first.buffTurns || 2)) return;
       if (action === 'buff' || !(first.boost > 0)) delete first.boostTarget;
-      if (action === 'boost') delete first.buffTarget;
       first.boost = action === 'buff' ? 0 : first.boost > 0 ? first.boost : 30;
-      first.buffTurns = action === 'boost' ? 0 : first.buffTurns || 2;
       expand(0,true);
       return render();
     }

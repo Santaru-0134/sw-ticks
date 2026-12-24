@@ -112,6 +112,6 @@ test('invalid durations, targets and artifact values are rejected', () => {
     { buffSelf: 1 }, { artifact: -1 }, { artifact: 101 }, { artifact: 12.5 }]) {
     const config = exampleBattle();
     Object.assign(config.teams[0].units[0], values);
-    assert.throws(() => simulate(config), /баффа SPD/);
+    assert.throws(() => simulate(config), /бафа SPD/);
   }
 });

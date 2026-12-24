@@ -10,7 +10,72 @@
   const percent = n => fmt(n / 1000) + '%';
   const signedPercent = n => (n < 0 ? '−' : '+') + fmt(Math.abs(n)) + '%';
   const atbTitle = 'Изменение шкалы хода';
-  const atbHint = 'Укажи залив со знаком плюс или снятие со знаком минус. Затем можно выбрать цель.';
+  const hints = {
+    plus: ['+SPD', 'Зелёное число скорости из характеристик монстра в игре. Бонус Swift уже включён в это число, если комплект надет.'],
+    swift: ['Swift', 'Активируй, если на монстре надет комплект рун Swift.'],
+    boost: ['ATB от навыка', 'Процент залива или снижения шкалы хода, который даёт навык этого монстра. Для снижения введи число со знаком минус.'],
+    artifact: ['SPD UP от артефактов', 'Суммарный процент усиления бафа скорости с обоих артефактов этого монстра.'],
+    buffTurns: ['Баф скорости', 'Длительность бафа скорости, который накладывает этот монстр.'],
+    lead: ['Лидерский бонус', 'Бонус скорости от лидерского навыка, действующий на монстра. Для исключений открой «Эффекты» → «Лидер».'],
+    leadOverride: ['Лидер монстра', 'Выбери «Без лидерки», если бонус не подходит этому монстру. «Как у команды» вернёт общий бонус.'],
+  };
+
+  function info(key) {
+    return `<button type="button" class="field-info" data-info="${key}" aria-label="Подсказка, ${hints[key][0]}"
+      aria-expanded="false">${icon('info')}</button>`;
+  }
+
+  // Keep the explanation in the flow, below its controls even on narrow screens.
+  const explanation = document.createElement('p');
+  explanation.id = 'field-help';
+  explanation.setAttribute('role','tooltip');
+  let trigger = null, pinned = false, hoverTimer;
+  function hideHint() {
+    clearTimeout(hoverTimer);
+    if (!trigger) return;
+    trigger.setAttribute('aria-expanded','false');
+    trigger.removeAttribute('aria-describedby');
+    explanation.remove();
+    trigger = null;
+    pinned = false;
+  }
+
+  function showHint(button) {
+    hideHint();
+    trigger = button;
+    const key = button.dataset.info;
+    const group = button.closest('.team-top,.column-titles,.effects,.unit-bonuses');
+    const locked = key === 'buffTurns' && group.querySelector('[data-field=buffTurns]:disabled');
+    explanation.textContent = locked ? locked.getAttribute('aria-description') : hints[key][1];
+    group.after(explanation);
+    button.setAttribute('aria-expanded','true');
+    button.setAttribute('aria-describedby',explanation.id);
+  }
+
+  document.addEventListener('pointerover', e => {
+    const button = e.target.closest('[data-info]');
+    // Keep a tapped hint in place until the next click. Moving it on
+    // pointer entry can move another field under a click in progress.
+    if (e.pointerType !== 'mouse' || pinned || !button || button === trigger) return;
+    hoverTimer = setTimeout(() => {
+      if (button.isConnected && button.matches(':hover')) showHint(button);
+    }, 220);
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'mouse' && !pinned && e.target.closest('[data-info]')) hideHint();
+  });
+  document.addEventListener('click', e => {
+    const button = e.target.closest('[data-info]');
+    if (button && (button !== trigger || !pinned)) {
+      showHint(button);
+      pinned = true;
+      explanation.scrollIntoView({ block:'nearest' });
+    } else if (!explanation.contains(e.target)) hideHint();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' || e.key === 'Tab') hideHint();
+  });
+
   const duration = turns => turns === 1 ? '1 ход' : turns + ' хода';
   const label = u => u.name.trim() || `Монстр ${u.side + 1}.${u.slot + 1}`;
   const name = u => escape(memberLabel(u.side, u.slot));
@@ -74,21 +139,21 @@
   function leaderSelect(value, context) {
     const [label, min, max] = fields.lead;
     const current = Number.isFinite(value) && value >= min && value <= max ? value : 0;
-    return `<label title="Общий бонус скорости. У отдельного монстра его можно изменить в «Эффектах»">${label}
+    return `${info('lead')}<label>${label}
       <span class="bonus-select">
-        <select data-field="lead" aria-label="${label}, ${context}">${leaderOptions(current)}</select>
+        <select data-field="lead" aria-label="${label}, ${context}" aria-description="${hints.lead[1]}">${leaderOptions(current)}</select>
         ${icon('chevron')}
       </span>
     </label>`;
   }
 
   function unitLeaderSelect(u, context) {
-    return `<label title="Какой бонус скорости получает этот монстр">Лидер
-      <select data-field="leadOverride" aria-label="Лидер для ${escape(u.name)}, ${context}">
+    return `<div class="unit-leader">Лидер${info('leadOverride')}
+      <select data-field="leadOverride" aria-label="Лидер для ${escape(u.name)}, ${context}" aria-description="${hints.leadOverride[1]}">
         <option value="team">Как у команды</option>
         ${leaderOptions(u.leadOverride, true)}
       </select>
-    </label>`;
+    </div>`;
   }
 
   function field(key, value, context) {
@@ -99,7 +164,7 @@
     return `<label class="number ${key}">
       <input type="text" inputmode="${inputMode}" autocomplete="off"
       maxlength="${min < 0 ? 7 : 6}" data-field="${key}" aria-label="${title}, ${context}"
-      ${key === 'boost' ? `aria-description="${atbHint}"` : ''} value="${escape(String(value).replace('.', ','))}">${suffix}</label>`;
+      ${hints[key] ? `aria-description="${hints[key][1]}"` : ''} value="${escape(String(value).replace('.', ','))}">${suffix}</label>`;
   }
 
   function speedControl(u, context) {
@@ -134,17 +199,17 @@
   function buffControls(u, context) {
     return `<div class="effects">
       <div>База ${field('base',u.base,context)}</div>
-      <div title="${atbHint}">ATB от навыка ${field('boost',u.boost ?? 0,context)}</div>
-      <label title="Накладывает бафф SPD после своего первого хода">
-        Бафф SPD
-        <select data-field="buffTurns" aria-label="Даёт бафф SPD на первом ходу, ${context}">
+      <div><span>ATB от навыка${info('boost')}</span>${field('boost',u.boost ?? 0,context)}</div>
+      <div class="buff-setting">
+        <span>Баф SPD${info('buffTurns')}</span>
+        <select data-field="buffTurns" aria-label="Даёт баф SPD на первом ходу, ${context}">
           ${durationOptions(u.buffTurns)}
         </select>
-      </label>
-      <div title="Сумма SPD UP с обоих артефактов этого монстра">
-        Артефакты ${field('artifact', u.artifact ?? 0, context)}
       </div>
-      <div class="preview">С баффом <output>—</output></div>
+      <div>
+        <span>Артефакты${info('artifact')}</span>${field('artifact', u.artifact ?? 0, context)}
+      </div>
+      <div class="preview">С бафом <output>—</output></div>
     </div>
     <div class="effect-targets"></div>`;
   }
@@ -204,16 +269,16 @@
     const choices = list.map((u, i) =>
       option(i, emblem(u), u === source ? 'Себе' : memberLabel(recipientSide, i)));
     const title = field === 'slowTarget' ? 'Кого замедлить?' :
-      field === 'buffTarget' ? 'Кому дать бафф SPD?' : enemy ? 'Кому снизить ATB?' : 'Кому залить ATB?';
+      field === 'buffTarget' ? 'Кому дать баф SPD?' : enemy ? 'Кому снизить ATB?' : 'Кому залить ATB?';
     modal(title, `<div class="target-options side-${recipientSide}">${all}${choices.join('')}</div>`);
   }
 
-  const chillingOptions = { off: 'Выкл.', none: 'Без баффов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
+  const chillingOptions = { off: 'Выкл.', none: 'Без бафов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
   function chillingControls(u, context) {
     if (u.monsterId !== CHILLING) return '';
     return `<div class="chilling">
       <label>Пассивка
-        <select data-field="chilling" aria-label="Стартовые баффы для пассивки Chilling, ${context}">
+        <select data-field="chilling" aria-label="Стартовые бафы для пассивки Chilling, ${context}">
           ${Object.entries(chillingOptions).map(([v, title]) =>
             `<option value="${v}" ${u.chilling === v ? 'selected' : ''}>${title}</option>`).join('')}
         </select>
@@ -245,7 +310,7 @@
       add(amount > 0 ? 'atb-up' : 'down', (amount > 0 ? 'Залив ATB ' : 'Снижение ATB ') + signedPercent(amount),
         u.boostTarget, amount > 0 ? 'Всем' : 'Всем врагам', signedPercent(amount));
     }
-    if (up) add('spd-up','Бафф SPD на ' + duration(up),u.buffTarget,'Всем',up + ' х.');
+    if (up) add('spd-up','Баф SPD на ' + duration(up),u.buffTarget,'Всем',up + ' х.');
     if (down) add('spd-down',`Замедление SPD −${SPD_DOWN}% на ${duration(down)}`,u.slowTarget,'Всем врагам',down + ' х.');
     return effects;
   }
@@ -271,7 +336,7 @@
     const source = SwBattle.buffSource(team);
     if (source && targets(source.buffTarget,side,slot)) {
       const from = memberLabel(side,team.units.indexOf(source));
-      badge('spd-up',`Бафф SPD на ${duration(source.buffTurns)} от ${from}`,source.buffTurns + ' х.');
+      badge('spd-up',`Баф SPD на ${duration(source.buffTurns)} от ${from}`,source.buffTurns + ' х.');
     }
     return effects;
   }
@@ -306,11 +371,11 @@
     const u = run.units[i];
     const down = f.slowed[i] > 0;
     const pct = signedPercent(down ? -SPD_DOWN : u.buffPercent);
-    const hint = `${down ? 'Замедление' : 'Бафф'} SPD ${pct} · ещё ${duration(left)}`;
+    const hint = `${down ? 'Замедление' : 'Баф'} SPD ${pct} · ещё ${duration(left)}`;
     const mark = left ? effectIcon(down ? 'spd-down' : 'spd-up',hint) : '';
     if (compact) return `<small class="table-buff${down ? ' slowed' : ''}">${mark}${duration(left)}</small>`;
     const turns = left ? ` (${pct}) · ещё ${duration(left)}` : '';
-    const passive = stacks ? ` · баффов ${stacks}` : '';
+    const passive = stacks ? ` · бафов ${stacks}` : '';
     return `<small class="active-buff${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${passive}</small>`;
   }
 
@@ -335,7 +400,7 @@
           <small class="effect-summary"></small></span>
       </button>
       ${speedControl(u, context)}
-      <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" ${u.swift ? 'checked' : ''}>
+      <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" aria-description="${hints.swift[1]}" ${u.swift ? 'checked' : ''}>
         <span>${icon('check')}</span><small>Swift</small></label>
       <button class="speed" data-action="details" aria-label="Расчёт SPD, ${context}">—</button>
       <button class="effects-toggle" data-action="effects" aria-controls="${panelId}" aria-expanded="${open}"
@@ -356,6 +421,7 @@
   }
 
   function renderTeams() {
+    hideHint();
     document.querySelectorAll('[data-mode]').forEach(btn =>
       btn.setAttribute('aria-pressed', btn.dataset.mode === config.mode));
     $('#teams').innerHTML = config.teams.map((team, side) => {
@@ -367,7 +433,7 @@
           <div class="bonuses">${leaderSelect(team.lead, title)}</div>
         </div>
         ${team.units.length ? `<div class="column-titles columns">
-          <span>Монстр</span><span class="green">+SPD</span><span class="swift-label">Swift</span>
+          <span>Монстр</span><span class="green">+SPD${info('plus')}</span><span class="swift-label">Swift${info('swift')}</span>
           <span title="Скорость в бою">В бою</span>
         </div>` : ''}
         ${team.units.map((unit,slot) => row(unit,side,slot)).join('')}
@@ -420,9 +486,9 @@
         buffSelect.disabled = !!source && u !== source;
         buffSelect.value = u.buffTurns || 'off';
         const hint = buffSelect.disabled
-          ? `Бафф SPD уже даёт ${memberLabel(side,team.units.indexOf(source))}. Сначала отключи его у этого монстра.`
-          : 'Накладывает бафф SPD после своего первого хода';
-        buffSelect.parentElement.title = hint;
+          ? `Баф SPD уже даёт ${memberLabel(side,team.units.indexOf(source))}. Сначала отключи его у этого монстра.`
+          : hints.buffTurns[1];
+        buffSelect.title = buffSelect.disabled ? hint : '';
         buffSelect.setAttribute('aria-description', hint);
         row.querySelector('[data-field="leadOverride"] option[value="team"]').textContent = `Как у команды (${fmt(team.lead)}%)`;
         updateSpeedButtons(row, u);
@@ -443,9 +509,9 @@
           if (source && targets(source.buffTarget, side, slot)) {
             const buff = speedBuff(speed, u.artifact);
             preview.textContent = fmt(buff.buffedSpeed);
-            preview.title = `${speed} SPD + ${buff.buffPercent}% при активном баффе`;
+            preview.title = `${speed} SPD + ${buff.buffPercent}% при активном бафе`;
           } else {
-            preview.title = 'В команде никто не даёт этому монстру бафф SPD';
+            preview.title = 'В команде никто не даёт этому монстру баф SPD';
           }
           output.textContent = speed;
           output.title = `До округления ${fmt(raw)}. Открыть расчёт`;
@@ -492,7 +558,7 @@
       const active = run.frames.find(f => f.remaining[i]);
       const preview = row.querySelector('.preview output');
       preview.textContent = active ? fmt(frameSpeed(unit, active, i)) : '—';
-      preview.title = active ? `Скорость на тике ${active.tick} с учётом пассивки` : 'Бафф SPD не сработал за 16 ходов';
+      preview.title = active ? `Скорость на тике ${active.tick} с учётом пассивки` : 'Баф SPD не сработал за 16 ходов';
     });
   }
 
@@ -582,7 +648,7 @@
       const u = run.units[f.actor];
       const effect = f.boost && tick < last ? ` На тике ${tick + 1} сработает ${f.boost > 0 ? 'залив' : 'снижение'} ATB от ${name(u)}.` : '';
       const reason = f.tie ? 'При равных шкалах решает приоритет.' : 'Шкалы показаны перед ходом.';
-      const buff = f.cast ? ` Бафф SPD → ${escape(targetLabel(u.buffTarget, u))} · ${duration(f.cast)}.` : '';
+      const buff = f.cast ? ` Баф SPD → ${escape(targetLabel(u.buffTarget, u))} · ${duration(f.cast)}.` : '';
       const slow = f.slowCast ? ` Замедление −${SPD_DOWN}% → ${escape(targetLabel(u.slowTarget, u, 'Всем врагам'))} · ${duration(f.slowCast)}.` : '';
       caption = `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}${slow}`;
     }
@@ -632,18 +698,18 @@
           ${u.swift ? `<p>Swift в +SPD даёт ${u.displayedSwift}. Без сета остаётся ${u.plus} − ${u.displayedSwift} = ${u.flat}.</p>` : ''}
           <p>Бонус к базе — ${fmt(lead)}% от лидера, ${fmt(team.tower)}% от тотема${u.swift ? ', 25% от Swift' : ''}.</p>
           <b>${u.base} × (1 + ${bonuses}%) + ${u.flat} = ${fmt(u.raw)} → ${u.speed} SPD</b>
-          ${u.passive ? `<p>Старт с пассивкой Chilling. Оценка по ${fmt(u.passive.bonus)} SPD за бафф.</p>
+          ${u.passive ? `<p>Старт с пассивкой Chilling. Оценка по ${fmt(u.passive.bonus)} SPD за баф.</p>
             <b>⌈${fmt(u.raw)} + ${u.passive.initial} × ${fmt(u.passive.bonus)}⌉ = ${u.passive.speeds[u.passive.initial]} SPD</b>
-            ${active ? `<p>На тике ${active.tick} под баффом SPD учтено эффектов — ${active.stacks[i]}.</p>` : ''}` : ''}
+            ${active ? `<p>На тике ${active.tick} под бафом SPD учтено эффектов — ${active.stacks[i]}.</p>` : ''}` : ''}
         </div>
         <dl>
           <div><dt>Артефакты SPD UP</dt><dd>+${u.artifact ?? 0}%</dd></div>
-          <div><dt>Эффект баффа SPD</dt><dd>+${u.buffPercent}%</dd></div>
-          <div><dt>SPD под баффом</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
+          <div><dt>Эффект бафа SPD</dt><dd>+${u.buffPercent}%</dd></div>
+          <div><dt>SPD под бафом</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
           ${slow ? `<div><dt>SPD под замедлением</dt><dd>${fmt(frameSpeed(u,slow,i))}</dd></div>
           <div><dt>ATB за тик под замедлением</dt><dd>${percent(frameSpeed(u,slow,i) * gain)}</dd></div>` : ''}
           <div><dt>ATB за тик на старте</dt><dd>${percent(start * gain)}</dd></div>
-          <div><dt>ATB за тик под баффом</dt><dd>${underBuff === null ? '—' : percent(underBuff * gain)}</dd></div>
+          <div><dt>ATB за тик под бафом</dt><dd>${underBuff === null ? '—' : percent(underBuff * gain)}</dd></div>
           <div><dt>Тиков до 100% без эффектов</dt><dd>${u.soloTicks}</dd></div>
           <div><dt>Первый тик с ATB ≥ 100%</dt><dd>${tick(u.readyAt)}</dd></div>
           <div><dt>Первый ход на тике</dt><dd>${tick(u.actedAt)}</dd></div>
@@ -674,7 +740,7 @@
         <th>${t}</th><td>${min}–${max}</td>
         <td>${units.map(u => `<span class="side-${u.side} stat">${name(u)}</span>`).join(', ')}</td></tr>`;
     }
-    modal('Пороги SPD', `<p>${percent(gain)} от боевой скорости за тик. Тики до 100% без баффов, изменения шкалы хода навыками и конкуренции за ход. Показаны пороги для диапазона 80–500 SPD.</p>
+    modal('Пороги SPD', `<p>${percent(gain)} от боевой скорости за тик. Тики до 100% без бафов, изменения шкалы хода навыками и конкуренции за ход. Показаны пороги для диапазона 80–500 SPD.</p>
       <div class="scroll"><table class="breakpoints">
         <thead><tr><th>Тики</th><th>SPD в бою</th><th>Монстры</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -807,7 +873,7 @@
       case 'table': table(); break;
       case 'thresholds': thresholds(); break;
       case 'close': dialog.close(); break;
-      case 'help': modal('Как работает калькулятор', $('#help').innerHTML); break;
+      case 'help': modal('Как пользоваться калькулятором', $('#help').innerHTML); break;
       case 'add': pick(side, config.teams[side].units.length); break;
       case 'pick': pick(side, +button.closest('.unit').dataset.slot); break;
       case 'target': chooseTarget(side, +button.closest('.unit').dataset.slot, button.dataset.target); break;

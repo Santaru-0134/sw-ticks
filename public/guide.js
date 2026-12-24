@@ -177,7 +177,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
     if (step === 'first') {
       title = 'Кто ходит первым?';
       text = first ? `Первым стоит ${escape(first.name)}. Оставь его или выбери другого монстра.`
-        : 'Нажми «Добавить монстра» и выбери того, кто заливает шкалу или даёт бафф.';
+        : 'Нажми «Добавить монстра» и выбери того, кто заливает шкалу или даёт баф.';
       if (count > 1) extra = `<label class="guide-order">Первый ход <select data-first>${ours.map((u,i) =>
         `<option value="${i}">${i+1}. ${escape(u.name)}</option>`).join('')}</select></label>`;
       mark(first ? row(0).querySelector('.unit-name') : anchor);
@@ -208,12 +208,12 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       title = 'Что даёт первый монстр?';
       text = 'Выбери эффект или заполни поля ниже.';
       if (first.boost > 0) text += ' Укажи процент залива.';
-      if (first.buffTurns) text += ' Задай длительность баффа.';
+      if (first.buffTurns) text += ' Задай длительность бафа.';
       if (first.slowTurns || (count > 1 && (first.boost || first.buffTurns))) text += ' Проверь цели под полями.';
       const caster = SwBattle.buffSource(battle().teams[0]);
       const locked = caster && caster !== first;
-      if (locked) text += ` Бафф SPD уже даёт ${escape(caster.name)}.`;
-      extra = button('boost','Залив ATB') + (locked ? '' : button('buff','Бафф SPD') + button('both','Оба эффекта'));
+      if (locked) text += ` Баф SPD уже даёт ${escape(caster.name)}.`;
+      extra = button('boost','Залив ATB') + (locked ? '' : button('buff','Баф SPD') + button('both','Оба эффекта'));
       const area = row(0);
       mark(area.querySelector('.number.boost'),area.querySelector('[data-field=buffTurns]:enabled'),
         area.querySelector('[data-field=slowTurns]'),area.querySelector('.effect-targets:not(:empty)'));
@@ -235,7 +235,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       optional = true;
     } else if (step === 'artifacts') {
       title = 'Усиление SPD UP';
-      text = 'У выделенных получателей баффа укажи сумму усилений SPD UP с обоих артефактов. Без усиления оставь 0.';
+      text = 'У выделенных получателей бафа укажи сумму усилений SPD UP с обоих артефактов. Без усиления оставь 0.';
       const slots = recipients();
       anchor = slots[0] ? row(0,slots[0]) : team(0).querySelector('.column-titles');
       for (const i of slots) {

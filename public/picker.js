@@ -164,7 +164,7 @@ const MonsterPicker = (() => {
     element = forms.value = input.value = '';
     $('#picker-title').textContent = previous ? 'Заменить монстра' : 'Добавить монстра';
     $('#pick-note').textContent = previous
-      ? 'Руны и артефакты сохранятся. ATB, бафф и личная лидерка сбросятся.'
+      ? 'Руны и артефакты сохранятся. Эффекты навыков и личная лидерка сбросятся.'
       : 'Базовая SPD подставится автоматически.';
     picker.showModal();
     update();

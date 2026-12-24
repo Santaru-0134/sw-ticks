@@ -63,7 +63,7 @@ const SwTicks = (() => {
   }
 
   function speedBuff(speed, artifact = 0) {
-    integer(artifact, 0, 100, 'Усиление баффа SPD');
+    integer(artifact, 0, 100, 'Усиление бафа SPD');
     // Apply the combined SPD UP effect to the buff, not to the total SPD.
     const buffPercent = Math.floor(30 * (100 + artifact) / 100);
     return { buffPercent, buffedSpeed: speed * (100 + buffPercent) / 100 };
@@ -108,10 +108,10 @@ const SwTicks = (() => {
         const step = parts.speed * gain;
         const boostATB = hundredths(unit.boost ?? 0, -100, 100, 'Изменение шкалы хода') * 10;
         const buff = speedBuff(parts.speed, unit.artifact);
-        const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность баффа SPD');
+        const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность бафа SPD');
         const slowTurns = integer(unit.slowTurns ?? 0, 0, 3, 'Длительность замедления SPD');
         const buffSelf = unit.buffSelf ?? false;
-        if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель баффа SPD');
+        if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель бафа SPD');
         const buffTarget = buffSelf ? { side, slot } : unit.buffTarget;
         if (boostATB) checkTarget(teams, boostATB < 0 ? 1 - side : side, unit.boostTarget);
         if (buffTurns) checkTarget(teams, side, buffTarget);

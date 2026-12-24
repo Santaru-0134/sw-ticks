@@ -27,11 +27,18 @@ a,.green { color:var(--green) }
 .brand span { margin-left:9px; padding-left:18px; border-left:1px solid #3a404d; color:var(--muted); font-size:14px }
 nav { gap:24px }
 nav button,.tools button { padding:8px 0 }
-.heading { justify-content:space-between; margin:34px 0 25px; gap:16px }
+.heading { margin:34px 0 25px; gap:24px; flex-wrap:wrap }
+.team-actions,.speed-presets { display:flex; gap:8px }
+.team-actions { gap:14px }
+.team-actions button { min-height:44px; padding:0 16px; border:1px solid #394255; background:var(--card); font-size:15px; color:var(--ink) }
+.team-actions [data-action=clear] .icon { color:var(--red) }
+.team-actions [data-action=clear]:hover { background:#ff8b8914; border-color:#ff8b8970 }
+.speed-presets button { color:var(--blue); border-color:#6acafa4d; background:#6acafa0a; font-size:16px; font-weight:650 }
+.speed-presets button:enabled:hover { background:#6acafa20; border-color:var(--blue) }
 h1 { font-size:clamp(29px,2.7vw,37px); font-weight:720; letter-spacing:-1.3px; line-height:1.16 }
 h2 { font-size:19px; font-weight:650; letter-spacing:-.45px; gap:10px }
 h2 .icon { width:22px; height:22px; color:var(--side) }
-#modes { display:flex; border:1px solid var(--line); background:#0c1018; padding:4px; border-radius:12px; gap:3px }
+#modes { display:flex; margin-left:auto; border:1px solid var(--line); background:#0c1018; padding:4px; border-radius:12px; gap:3px }
 #modes button { height:36px; padding:0 15px; gap:7px; color:#b2bcd1 }
 #modes button span { color:var(--dim); font-size:12px }
 #modes button[aria-pressed=true] { background:var(--green); color:#1b2b12; font-weight:700 }
@@ -251,8 +258,9 @@ thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:60
   input { scroll-margin-top:58px }
   .wrap { width:min(94%,710px) }
   .layout { grid-template-columns:minmax(0,1fr); gap:18px }
-  .heading { margin-top:25px; flex-wrap:wrap; margin-bottom:18px }
-  #modes button { font-size:13px; padding-inline:10px }
+  .heading { margin-top:25px; gap:14px; justify-content:space-between; margin-bottom:18px }
+  #modes { width:100% }
+  #modes button { flex:auto; font-size:13px; padding-inline:10px }
   .card { padding-inline:20px }
   #teams,#output { gap:15px }
   .tools { margin:5px 0 8px }
@@ -270,8 +278,7 @@ thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:60
   nav .icon { width:16px }
   .heading { margin:21px 0 16px; gap:15px }
   h1 { font-size:27px; letter-spacing:-.7px }
-  #modes { width:100% }
-  #modes button { flex:auto; padding-inline:4px; height:36px; gap:6px }
+  #modes button { padding-inline:4px; height:36px; gap:6px }
   h2 { font-size:17px; gap:7px }
   .card { padding:15px 13px; border-radius:14px }
   .team { padding-bottom:7px }
@@ -307,6 +314,10 @@ thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:60
 @media (min-width:971px) and (max-width:1110px), (max-width:570px) {
   .unit-name .icon { display:none }
   .effect-summary { font-size:11px }
+}
+@media (max-width:580px) {
+  .team-actions { width:100% }
+  .team-actions [data-action=clear],.speed-presets,.speed-presets button { flex:1 }
 }
 @media (max-width:510px) {
   .columns { grid-template-columns:minmax(0,1fr) clamp(102px,30vw,124px) 48px 28px; column-gap:5px }

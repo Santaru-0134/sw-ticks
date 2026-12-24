@@ -191,6 +191,23 @@
     if (document.activeElement === input) input.select();
   }
 
+  function setTeamSpeed(target) {
+    const allies = config.teams[0].units;
+    if (!allies.length) return;
+    let values;
+    try {
+      values = SwTune.teamPlusAtSpeed(config, target);
+    } catch (error) {
+      modal(`Не удалось выставить ${target} SPD`, `<p>${escape(error.message)}</p><p>Скорости команды остались без изменений.</p>`);
+      return;
+    }
+    // A guide-created opponent may still be mirroring the first ally.
+    const opponent = $('.team[data-side="1"] [data-slot="0"] [data-field="plus"]');
+    if (opponent && allies[0].plus !== values[0]) guide.detach(opponent);
+    values.forEach((plus, i) => { allies[i].plus = plus; });
+    render();
+  }
+
   function durationOptions(value) {
     return '<option value="off">Нет</option>' + [1,2,3].map(n =>
       `<option value="${n}" ${n === value ? 'selected' : ''}>${duration(n)}</option>`).join('');
@@ -422,6 +439,9 @@
 
   function renderTeams() {
     hideHint();
+    document.querySelectorAll('[data-speed]').forEach(button => {
+      button.disabled = !config.teams[0].units.length;
+    });
     document.querySelectorAll('[data-mode]').forEach(btn =>
       btn.setAttribute('aria-pressed', btn.dataset.mode === config.mode));
     $('#teams').innerHTML = config.teams.map((team, side) => {
@@ -842,6 +862,7 @@
     const button = event.target.closest('button');
     if (!button) return;
     const { action, mode, turn, frame, batch } = button.dataset;
+    if (button.dataset.speed) return setTeamSpeed(Number(button.dataset.speed));
     if (button.dataset.step) return stepSpeed(button.closest('.unit'), Number(button.dataset.step));
     if (mode) {
       config.mode = mode;

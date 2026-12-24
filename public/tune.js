@@ -16,6 +16,25 @@ const SwTune = (() => {
     return units.map((u, i) => frameSpeed(u, frames[0], i));
   }
 
+  // Use the simulator's starting SPD at the lowest legal rune value.
+  // Each additional integer +SPD moves the rounded speed by exactly one.
+  function teamPlusAtSpeed(battle, target) {
+    const team = battle.teams[0];
+    if (!team.units.length) return [];
+    const units = team.units.map(({ name, base, swift, leadOverride, monsterId, chilling }) => ({
+      name, base, swift, leadOverride, monsterId, chilling, plus: swift ? Math.ceil(base / 4) : 0,
+    }));
+    const speeds = startSpeeds({ mode: battle.mode, teams: [{ ...team, units }, { units: [] }] });
+    return units.map((unit, i) => {
+      const plus = unit.plus + target - speeds[i];
+      if (plus < unit.plus || plus > MAX_PLUS) {
+        const limit = plus < unit.plus ? `минимум ${speeds[i]}` : `максимум ${speeds[i] + MAX_PLUS - unit.plus}`;
+        throw new RangeError(`${unit.name} при текущих настройках может получить ${limit} SPD в бою.`);
+      }
+      return plus;
+    });
+  }
+
   function tune(input, strict = false) {
     const battle = structuredClone(input);
     const [team, enemy] = battle.teams;
@@ -87,6 +106,6 @@ const SwTune = (() => {
     })) };
   }
 
-  return { mirror, startSpeeds, tune };
+  return { mirror, startSpeeds, teamPlusAtSpeed, tune };
 })();
 if (typeof module !== 'undefined') module.exports = SwTune;

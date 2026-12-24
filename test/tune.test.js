@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { simulate, opening } = require('../public/engine');
-const { tune, mirror, startSpeeds } = require('../public/tune');
+const { tune, mirror, startSpeeds, teamPlusAtSpeed } = require('../public/tune');
 const example = require('../tools/battles');
 
 function arena() {
@@ -13,6 +13,56 @@ function arena() {
   enemy.units[0] = mirror(ours.units[0]);
   return b;
 }
+
+test('presets lower the opener and raise followers to the exact 5- and 6-tick thresholds', () => {
+  const b = arena();
+  const [ours, enemy] = b.teams;
+  for (const u of ours.units) Object.assign(u, { swift:false, plus:u.base === 105 ? 210 : 130 });
+  enemy.units[0] = mirror(ours.units[0]);
+  const opponent = structuredClone(enemy);
+  assert.deepEqual(startSpeeds(b), [356,272,272,356]);
+  for (const [speed, expected, ticks] of [[286,[140,144,144],5],[239,[93,97,97],6]]) {
+    const values = teamPlusAtSpeed(b, speed);
+    assert.deepEqual(values, expected);
+    ours.units.forEach((unit, i) => { unit.plus = values[i]; });
+    assert.deepEqual(startSpeeds(b), [speed,speed,speed,356]);
+    assert.ok(simulate(b).units.slice(0,3).every(u => u.soloTicks === ticks));
+    assert.deepEqual(teamPlusAtSpeed(b, speed), expected);
+    assert.deepEqual(enemy, opponent);
+  }
+});
+
+test('presets respect individual leaders, Swift rounding, tower and Chilling before skills', () => {
+  for (const mode of ['normal','rta','raid']) {
+    const b = example('susano');
+    b.mode = mode;
+    b.teams[1].units = [];
+    const team = b.teams[0];
+    team.units[0].leadOverride = 0;
+    team.units[2].leadOverride = 12.5;
+    team.units[2].plus = 0; // Swift was just enabled without enough green SPD.
+    for (const tower of [0,15]) {
+      team.tower = tower;
+      for (const target of [239,286]) {
+        const before = structuredClone(b);
+        const values = teamPlusAtSpeed(b, target);
+        assert.deepEqual(b, before);
+        team.units.forEach((u, i) => { u.plus = values[i]; });
+        assert.deepEqual(startSpeeds(b), [target,target,target]);
+      }
+    }
+  }
+});
+
+test('empty teams and unreachable exact targets never partially update the team', () => {
+  const b = arena();
+  b.teams[0].units[2].base = 200;
+  const before = structuredClone(b);
+  assert.throws(() => teamPlusAtSpeed(b, 239), /Odin.*278/);
+  assert.deepEqual(b, before);
+  b.teams[0].units = [];
+  assert.deepEqual(teamPlusAtSpeed(b, 286), []);
+});
 
 function checkMinimum(b, strict = false) {
   const original = structuredClone(b);

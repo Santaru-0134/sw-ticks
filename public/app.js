@@ -272,15 +272,16 @@
   function activeSpeed(f, i, compact = false) {
     const left = f.remaining[i] || f.slowed[i];
     const stacks = f.stacks[i];
-    if (!left && !stacks) return '';
+    if (!left && (compact || !stacks)) return '';
     const u = run.units[i];
     const down = f.slowed[i] > 0;
     const pct = signedPercent(down ? -SPD_DOWN : u.buffPercent);
     const hint = `${down ? 'Замедление' : 'Бафф'} SPD ${pct} · ещё ${duration(left)}`;
     const mark = left ? effectIcon(down ? 'spd-down' : 'spd-up',hint) : '';
-    const turns = !left ? '' : compact ? ` · ${left} х.` : ` (${pct}) · ещё ${duration(left)}`;
+    if (compact) return `<small class="table-buff${down ? ' slowed' : ''}">${mark}${duration(left)}</small>`;
+    const turns = left ? ` (${pct}) · ещё ${duration(left)}` : '';
     const passive = stacks ? ` · баффов ${stacks}` : '';
-    return `<small class="${compact ? 'table-buff' : 'active-buff'}${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${passive}</small>`;
+    return `<small class="active-buff${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${passive}</small>`;
   }
 
   function setExpanded(row, unit, open) {
@@ -659,8 +660,8 @@
     function speedCast(f) {
       if (!f.cast && !f.slowCast) return '—';
       return skillEffects(run.units[f.actor],f).filter(e => e.type.startsWith('spd-')).map(e => {
-        const up = e.type === 'spd-up';
-        return `<span title="${escape(e.hint)}">${up ? '↑' : '↓'} ${escape(e.who)} · ${up ? f.cast : f.slowCast} х.</span>`;
+        const turns = e.type === 'spd-up' ? f.cast : f.slowCast;
+        return `${e.mark}${escape(e.who)} · <span>${duration(turns)}</span>`;
       }).join('<br>');
     }
     const rows = batch.map(f => `<tr ${current === f.tick ? 'class="marked"' : ''}>
@@ -674,9 +675,10 @@
       <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
       <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
     </div>` : '';
-    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Зелёные стрелки — бафф SPD, красные — замедление. Рядом указаны скорость и оставшиеся ходы цели. В «Навыке SPD» указано, что начнёт действовать со следующего тика. Звёздочка означает равенство ATB.</p>
+    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Зелёные стрелки — ускорение, красные — замедление. Рядом указано, сколько ходов осталось. Эффекты в правом столбце начнут действовать со следующего тика. Звёздочка означает равенство ATB.</p>
       <div class="scroll"><table class="ticks">
-      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th><th>Навык SPD</th></tr></thead>
+      <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th>
+      <th>${effectIcon('spd-up','Навык SPD · действует со следующего тика')}</th></tr></thead>
       <tbody>${rows}</tbody></table></div>${nav}`, true);
     $('.ticks .marked')?.scrollIntoView({ block: 'center' });
   }

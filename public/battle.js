@@ -3,6 +3,8 @@ const SwBattle = (() => {
   'use strict';
   const { simulate, RATES } = typeof module !== 'undefined' ? require('./engine') : SwTicks;
   const catalog = typeof module !== 'undefined' ? require('./catalog') : SwCatalog;
+  const skills = typeof module !== 'undefined' ? require('./skills') : SwSkills;
+  const targetFields = { boost: 'boostTarget', buffTurns: 'buffTarget', slowTurns: 'slowTarget' };
   const key = 'sw-ticks.battle.v2';
 
   function empty(mode = 'normal') {
@@ -22,6 +24,96 @@ const SwBattle = (() => {
     return true;
   }
 
+  function skillsFor(monsterId) {
+    return skills.filter(skill => skill.monsterId === monsterId);
+  }
+
+  // Keep the full registry available for previous bindings and manual calculations.
+  function allySkillsFor(monsterId) {
+    return skillsFor(monsterId).filter(({ effects }) => {
+      const fields = Object.entries(effects);
+      return fields.length > 0 && fields.every(([key, effect]) =>
+        (key === 'boost' || key === 'buffTurns') && effect.value > 0 &&
+        ['all', 'self', 'ally'].includes(effect.target));
+    }).sort((a, b) => a.slot - b.slot);
+  }
+
+  function unitAt(battle, position) {
+    if ((position?.side === 0 || position?.side === 1) && Number.isInteger(position.slot)) {
+      return battle.teams[position.side].units[position.slot];
+    }
+  }
+
+  // Saved battles and manual edits use the same fields as a preset. Never
+  // persist a second selection that can drift from the simulated effects.
+  function matchesSkill(unit, source, skill) {
+    if (unit.monsterId !== skill.monsterId) return false;
+    let recipient;
+    for (const [field, targetField] of Object.entries(targetFields)) {
+      const effect = skill.effects[field];
+      if ((unit[field] ?? 0) !== (effect?.value ?? 0)) return false;
+      const target = unit[targetField];
+      if (!effect || effect.target === 'all') {
+        if (target) return false;
+        continue;
+      }
+      if (!target || target.side !== (effect.target === 'enemy' ? 1 - source.side : source.side)) return false;
+      if (effect.target === 'self') {
+        if (target.slot !== source.slot) return false;
+      } else {
+        recipient ??= target;
+        if (target.side !== recipient.side || target.slot !== recipient.slot) return false;
+      }
+    }
+    return true;
+  }
+
+  function clearSkill(unit) {
+    unit.boost = unit.buffTurns = unit.slowTurns = 0;
+    delete unit.buffSelf;
+    for (const field of Object.values(targetFields)) delete unit[field];
+  }
+
+  // Resolve the complete cast before changing the roster. A skill is a preset,
+  // never a second source of effects during simulation or after loading a save.
+  function applySkill(battle, source, skillId, target) {
+    const unit = unitAt(battle, source);
+    if (!unit) throw new RangeError('Проверь источник навыка');
+    const skill = skillsFor(unit.monsterId).find(s => s.skillId === skillId);
+    if (!skill) throw new RangeError('Навык недоступен для этой формы монстра');
+
+    const next = { boost: 0, slowTurns: 0 };
+    let buffTurns = 0;
+    for (const [field, effect] of Object.entries(skill.effects)) {
+      if (!Object.hasOwn(targetFields, field) || !Number.isFinite(effect.value) || !effect.value) {
+        throw new RangeError('Проверь параметры навыка');
+      }
+      if (field === 'buffTurns') buffTurns = effect.value;
+      else next[field] = effect.value;
+      if (effect.target === 'all') continue;
+      const enemy = field === 'slowTurns' || (field === 'boost' && effect.value < 0);
+      if (effect.target === 'self' && !enemy) {
+        next[targetFields[field]] = { side: source.side, slot: source.slot };
+        continue;
+      }
+      if (effect.target !== (enemy ? 'enemy' : 'ally')) {
+        throw new RangeError('Неизвестный тип цели навыка');
+      }
+      if (!unitAt(battle, target) || target.side !== (enemy ? 1 - source.side : source.side)) {
+        throw new RangeError('Проверь цель навыка');
+      }
+      next[targetFields[field]] = { side: target.side, slot: target.slot };
+    }
+
+    if (!setBuffTurns(battle.teams[source.side], unit, buffTurns)) {
+      throw new RangeError('В команде уже есть другой источник бафа SPD');
+    }
+    delete unit.buffSelf;
+    for (const field of Object.values(targetFields)) delete unit[field];
+    Object.assign(unit, next);
+    return unit;
+  }
+
   // Follow the actual recipient across reordering. Losing a target must
   // never turn a single-target skill into a team-wide one.
   function editRoster(battle, side, edit) {
@@ -30,7 +122,7 @@ const SwBattle = (() => {
     edit(units);
     for (const team of battle.teams) {
       for (const u of team.units) {
-        for (const [field, effect] of [['boostTarget', 'boost'], ['buffTarget', 'buffTurns'], ['slowTarget', 'slowTurns']]) {
+        for (const [effect, field] of Object.entries(targetFields)) {
           const target = u[field];
           if (target?.side !== side) continue;
           const slot = units.indexOf(before[target.slot]);
@@ -102,11 +194,12 @@ const SwBattle = (() => {
 
   function practiceBattle() {
     const battle = empty();
-    const unit = (id, plus, swift, boost = 0) => ({
-      ...catalog.select(catalog.byId.get(id)), plus, swift, boost,
+    const unit = (id, plus, swift) => ({
+      ...catalog.select(catalog.byId.get(id)), plus, swift,
     });
-    battle.teams[0].units.push(unit(15911, 189, true, 20), unit(13413, 113, false));
+    battle.teams[0].units.push(unit(15911, 189, true), unit(13413, 113, false));
     battle.teams[1].units.push(unit(13912, 161, true));
+    applySkill(battle, { side: 0, slot: 0 }, 7311);
     return battle;
   }
 
@@ -120,6 +213,7 @@ const SwBattle = (() => {
     };
   }
 
-  return { empty, restore, save, openSession, editRoster, buffSource, setBuffTurns };
+  return { empty, restore, save, openSession, editRoster, buffSource, setBuffTurns,
+    skillsFor, allySkillsFor, applySkill, matchesSkill, clearSkill };
 })();
 if (typeof module !== 'undefined') module.exports = SwBattle;

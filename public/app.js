@@ -278,23 +278,85 @@
     return field === 'slowTarget' || (field === 'boostTarget' && u.boost < 0);
   }
 
-  function chooseTarget(side, slot, field) {
-    selectedUnit = { side, slot, field };
+  function chooseTarget(side, slot, field, skill) {
+    selectedUnit = { side, slot, field, skill };
     const source = config.teams[side].units[slot];
     const enemy = enemyTarget(source, field);
     const recipientSide = enemy ? 1 - side : side;
     const list = config.teams[recipientSide].units;
-    const selected = source[field]?.slot ?? -1;
+    const selected = skill ? null : source[field]?.slot ?? -1;
     function option(i, image, title) {
       return `<button data-action="set-target" data-recipient="${i}" aria-pressed="${selected === i}">
         ${image}<span>${escape(title)}</span>${selected === i ? icon('check') : ''}</button>`;
     }
-    const all = option(-1, icon('grid'), enemy ? 'Всем противникам' : 'Всей команде');
+    const all = skill ? '' : option(-1, icon('grid'), enemy ? 'Всем противникам' : 'Всей команде');
     const choices = list.map((u, i) =>
       option(i, emblem(u), u === source ? 'Себе' : memberLabel(recipientSide, i)));
-    const title = field === 'slowTarget' ? 'Кого замедлить?' :
+    const title = skill ? `S${skill.slot} · ${skill.name}` : field === 'slowTarget' ? 'Кого замедлить?' :
       field === 'buffTarget' ? 'Кому дать баф SPD?' : enemy ? 'Кому снизить ATB?' : 'Кому залить ATB?';
-    modal(title, `<div class="target-options side-${recipientSide}">${all}${choices.join('')}</div>`);
+    const prompt = skill ? `<p>Кому дать ${escape(skillSummary(skill, true))}?</p>` : '';
+    modal(title, `${prompt}<div class="target-options side-${recipientSide}">${all}${choices.join('')}</div>`);
+  }
+
+  function needsAlly(skill) {
+    return Object.values(skill.effects).some(e => e.target === 'ally');
+  }
+
+  function skillSummary(skill, choosing = false) {
+    const labels = { all: 'Всей команде', self: 'Себе', ally: 'Союзнику' };
+    const groups = new Map();
+    for (const [field, { value, target }] of Object.entries(skill.effects)) {
+      if (choosing && target !== 'ally') continue;
+      if (!groups.has(target)) groups.set(target, []);
+      groups.get(target).push(field === 'boost' ? `${signedPercent(value)} ATB` : `баф SPD на ${duration(value)}`);
+    }
+    return [...groups].map(([target, parts]) =>
+      (choosing ? '' : labels[target] + ' — ') + parts.join(' и ')).join(' · ');
+  }
+
+  function skillButtons(u) {
+    const skills = SwBattle.allySkillsFor(u.monsterId);
+    if (!skills.length) return '';
+    return `<div class="unit-skills" role="group" aria-label="Навыки ${escape(u.name)}">${skills.map(skill =>
+      `<button type="button" class="skill-choice" data-action="skill" data-skill="${skill.skillId}"
+        aria-label="${escape(u.name)} · S${skill.slot} · ${escape(skill.name)}">
+        <img src="skill-icons/${skill.skillId}.png" width="32" height="32" alt="">
+        <span aria-hidden="true">S${skill.slot}</span>
+      </button>`).join('')}</div>`;
+  }
+
+  function updateSkills(row, unit, side, slot, lockHint) {
+    const buttons = row.querySelectorAll('.skill-choice');
+    if (!buttons.length) return;
+    const skills = SwBattle.allySkillsFor(unit.monsterId);
+    for (const button of buttons) {
+      const skill = skills.find(s => s.skillId === +button.dataset.skill);
+      const active = SwBattle.matchesSkill(unit, { side, slot }, skill);
+      const locked = !!lockHint && !!skill.effects.buffTurns;
+      const targeted = needsAlly(skill);
+      const summary = skillSummary(skill);
+      const action = locked ? lockHint : active ? 'Нажми, чтобы снять' :
+        targeted ? 'Выбрать цель' : 'Применить на первом ходу';
+      button.setAttribute('aria-pressed', active);
+      button.setAttribute('aria-disabled', locked);
+      if ((targeted && !active) || locked) button.setAttribute('aria-haspopup', 'dialog');
+      else button.removeAttribute('aria-haspopup');
+      button.setAttribute('aria-description', `${summary}. ${action}`);
+      button.dataset.hint = `S${skill.slot} · ${skill.name}\n${summary}\n${action}`;
+    }
+  }
+
+  function selectSkill(side, slot, skill, target) {
+    const source = { side, slot };
+    const unit = config.teams[side].units[slot];
+    if (SwBattle.matchesSkill(unit, source, skill)) SwBattle.clearSkill(unit);
+    else if (!target && needsAlly(skill)) {
+      return chooseTarget(side, slot, null, skill);
+    } else SwBattle.applySkill(config, source, skill.skillId, target);
+    const row = $(`.team[data-side="${side}"] .unit[data-slot="${slot}"]`);
+    row.querySelector('[data-field=boost]').value = unit.boost;
+    row.querySelector('[data-field=slowTurns]').value = unit.slowTurns || 'off';
+    calculate(true);
   }
 
   const chillingOptions = { off: 'Выкл.', none: 'Без бафов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
@@ -417,12 +479,15 @@
     const panelId = `effects-${side}-${slot}`;
     const open = expanded.has(u);
     return `<div class="unit columns" data-slot="${slot}">
-      <button class="unit-name" data-action="pick" aria-haspopup="dialog"
-        aria-label="Заменить монстра, ${fullName}, ${context}" title="${fullName} · Выбрать монстра">
-        ${emblem({ ...u, side, slot })}
-        <span class="identity"><span class="name-line"><span class="unit-title">${escape(u.name)}</span>${icon('chevron')}</span>
-          <small class="effect-summary"></small></span>
-      </button>
+      <div class="unit-identity">
+        <button class="unit-name" data-action="pick" aria-haspopup="dialog"
+          aria-label="Заменить монстра, ${fullName}, ${context}" title="${fullName} · Выбрать монстра">
+          ${emblem({ ...u, side, slot })}
+          <span class="identity"><span class="name-line"><span class="unit-title">${escape(u.name)}</span>${icon('chevron')}</span>
+            <small class="effect-summary"></small></span>
+        </button>
+        ${skillButtons(u)}
+      </div>
       ${speedControl(u, context)}
       <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" aria-description="${hints.swift[1]}" ${u.swift ? 'checked' : ''}>
         <span><img src="swift.png" width="23" height="23" alt=""></span><small>Swift</small></label>
@@ -518,6 +583,7 @@
           : hints.buffTurns[1];
         buffSelect.title = buffSelect.disabled ? hint : '';
         buffSelect.setAttribute('aria-description', hint);
+        updateSkills(row, u, side, slot, buffSelect.disabled ? hint : '');
         row.querySelector('[data-field="leadOverride"] option[value="team"]').textContent = `Как у команды (${fmt(team.lead)}%)`;
         updateSpeedButtons(row, u);
         updateTargets(row, u);
@@ -905,11 +971,27 @@
       case 'help': modal('Как пользоваться калькулятором', $('#help').innerHTML); break;
       case 'add': pick(side, config.teams[side].units.length); break;
       case 'pick': pick(side, +button.closest('.unit').dataset.slot); break;
+      case 'skill': {
+        const slot = +button.closest('.unit').dataset.slot;
+        if (button.getAttribute('aria-disabled') === 'true') {
+          modal('Баф SPD уже выбран', `<p>${escape(button.getAttribute('aria-description'))}</p>`);
+          break;
+        }
+        const unit = config.teams[side].units[slot];
+        const skill = SwBattle.allySkillsFor(unit.monsterId).find(s => s.skillId === +button.dataset.skill);
+        selectSkill(side, slot, skill);
+        break;
+      }
       case 'target': chooseTarget(side, +button.closest('.unit').dataset.slot, button.dataset.target); break;
       case 'set-target': {
-        const { side, slot, field } = selectedUnit;
+        const { side, slot, field, skill } = selectedUnit;
         const u = config.teams[side].units[slot];
         const target = +button.dataset.recipient;
+        if (skill) {
+          dialog.close();
+          selectSkill(side, slot, skill, { side, slot: target });
+          break;
+        }
         if (target === -1) delete u[field];
         else u[field] = { side: enemyTarget(u,field) ? 1 - side : side, slot: target };
         dialog.close();

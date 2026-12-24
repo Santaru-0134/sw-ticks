@@ -91,6 +91,36 @@ h2 .icon { width:22px; height:22px; color:var(--side) }
 .column-titles { margin-bottom:1px; color:var(--muted); font-size:12px; font-weight:550 }
 .column-titles span:first-child { text-align:left }
 .unit { padding:11px 0; border-bottom:1px solid var(--line) }
+.unit-identity { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; min-width:0 }
+.unit-skills { display:flex; flex-wrap:wrap; gap:7px; position:relative }
+.skill-choice {
+  width:36px; height:36px; border:1px solid #485369; background:var(--field);
+  border-radius:9px; display:grid; place-items:center;
+}
+.skill-choice img,.skill-choice span { grid-area:1/1; pointer-events:none }
+.skill-choice img { border-radius:7px; opacity:.82 }
+.skill-choice span {
+  position:relative; place-self:end; margin:0 -2px -1px 0; border-radius:5px 0 6px 0;
+  padding:1px 3px; font-size:10px; line-height:1.2; font-weight:700; color:var(--ink); background:#101520ed;
+}
+.skill-choice[aria-disabled=true] { cursor:help }
+.skill-choice[aria-disabled=true] img { opacity:.4; filter:grayscale(.8) }
+.skill-choice[aria-disabled=false]:hover { border-color:var(--muted) }
+.skill-choice[aria-pressed=true] {
+  border-color:var(--green); box-shadow:0 0 0 1px var(--green),0 0 10px #b8f67333;
+}
+.skill-choice[aria-pressed=true] img,.skill-choice[aria-disabled=false]:hover img { opacity:1 }
+.skill-choice[aria-pressed=true] span { background:var(--green); color:#17230f }
+.skill-choice::after {
+  content:attr(data-hint); display:none; position:absolute; z-index:5; left:0; bottom:calc(100% + 7px);
+  box-sizing:border-box; width:max-content; max-width:min(325px,80vw); padding:8px 11px; border:1px solid #404d62;
+  border-radius:9px; background:#0e131e; box-shadow:0 4px 16px #0006; color:var(--muted);
+  font-size:12px; line-height:1.5; font-weight:450; white-space:pre-line; text-align:left; pointer-events:none;
+}
+.skill-choice:focus-visible::after { display:block }
+@media (hover:hover) {
+  .skill-choice:hover::after { display:block }
+}
 .unit-name { display:flex; align-items:center; justify-content:start; gap:10px; color:var(--ink); font-size:15px; font-weight:600; text-align:left }
 .identity { min-width:0 }
 .name-line { display:flex; align-items:center; gap:5px }
@@ -337,7 +367,8 @@ thead th { position:sticky; top:0; z-index:1; background:#242b3b; font-weight:60
 @media (max-width:510px) {
   .columns { grid-template-columns:minmax(0,1fr) clamp(102px,30vw,124px) 48px 28px; column-gap:5px }
   .unit { padding:9px 0; row-gap:4px }
-  .unit-name { grid-row:1 / 3; align-self:start; gap:7px; min-height:38px }
+  .unit-identity { grid-row:1 / 3; align-self:start; gap:4px }
+  .unit-name { gap:7px; min-height:38px }
   .unit-name .emblem { width:31px; height:31px; border-radius:8px }
   .column-titles .green,.swift-label { grid-area:1/2; justify-self:start }
   .swift-label { justify-self:end }
@@ -466,6 +497,7 @@ body:has(dialog[open]) { overflow:hidden }
 .effect-targets .icon { width:14px; height:14px }
 .effect-targets span:last-of-type { overflow:hidden; text-overflow:ellipsis; color:var(--ink) }
 .target-options { display:grid; gap:6px }
+p + .target-options { margin-top:14px }
 .target-options button {
   min-width:0; justify-content:start; text-align:left; color:var(--ink);
   gap:12px; padding:7px 12px; border:1px solid #343d50; background:var(--field);

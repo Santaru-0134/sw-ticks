@@ -13,7 +13,11 @@ def main():
     skills = json.loads(subprocess.check_output(['node', '-e', """
         const { allySkillsFor } = require('./public/battle');
         const ids = new Set(require('./public/skills').map(s => s.monsterId));
-        console.log(JSON.stringify([...ids].flatMap(allySkillsFor)));
+        const { definition } = require('./public/passives');
+        const passives = [...require('./public/catalog').byId.keys()]
+            .map(monsterId => definition({ monsterId })).filter(Boolean)
+            .map(({ id, swarfarmId }) => ({ skillId: id, swarfarmId }));
+        console.log(JSON.stringify([...ids].flatMap(allySkillsFor).concat(passives)));
     """], cwd=ROOT))
     copies = {}
     with sqlite3.connect((DATA / 'sw-ticks.sqlite').as_uri() + '?mode=ro', uri=True) as db:

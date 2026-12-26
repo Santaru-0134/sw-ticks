@@ -4,6 +4,7 @@ const SwTicks = (() => {
 
   // Public ATB values use thousandths of a percentage point. Accumulate in
   // hundredths of that unit to retain fractional SPD exactly, even in RTA.
+  const passives = typeof module !== 'undefined' ? require('./passives') : SwPassives;
   const FULL = 100_000;
   const SCALE = 100;
   const RATES = Object.freeze({ normal: 70, rta: 15, raid: 45 });
@@ -62,10 +63,11 @@ const SwTicks = (() => {
     return Math.ceil(FULL / (rate(mode) * ticks));
   }
 
-  function speedBuff(speed, artifact = 0) {
+  function speedBuff(speed, artifact = 0, miriam = false) {
     integer(artifact, 0, 100, 'Усиление бафа SPD');
     // Apply the combined SPD UP effect to the buff, not to the total SPD.
-    const buffPercent = Math.floor(30 * (100 + artifact) / 100);
+    // SWCalc model in SW-Ticks-research, p. 4. Round the two parts separately.
+    const buffPercent = Math.floor(30 * (100 + artifact) / 100) + (miriam ? 10 : 0);
     return { buffPercent, buffedSpeed: speed * (100 + buffPercent) / 100 };
   }
 
@@ -102,13 +104,23 @@ const SwTicks = (() => {
       if (!Array.isArray(team.units) || team.units.length > MAX_UNITS) {
         throw new RangeError(`На каждой стороне может быть до ${MAX_UNITS} монстров`);
       }
+      const miriam = passives.has(team,passives.MIRIAM);
       return team.units.map((unit, slot) => {
+        for (const key of ['passiveOff','will','runeShield']) {
+          if (unit[key] != null && typeof unit[key] !== 'boolean') throw new RangeError('Проверь пассивку и стартовые бафы');
+        }
+        if (unit.hammer != null && (unit.monsterId !== passives.MIRIAM || ![0,2,3].includes(unit.hammer))) {
+          throw new RangeError('Проверь S2 Мириам');
+        }
+        const elsharion = unit.monsterId === passives.ELSHARION && passives.enabled(unit);
+        const flatPassive = passives.enabled(unit) ? passives.definition(unit).speed || 0 : 0;
         const parts = speedParts(unit, team);
         const passive = chillingState(unit, parts);
-        const step = parts.speed * gain;
+        const step = (parts.speed + flatPassive) * gain;
         const boostATB = hundredths(unit.boost ?? 0, -100, 100, 'Изменение шкалы хода') * 10;
-        const buff = speedBuff(parts.speed, unit.artifact);
+        const buff = speedBuff(parts.speed + flatPassive, unit.artifact, miriam);
         const buffTurns = integer(unit.buffTurns ?? 0, 0, 3, 'Длительность бафа SPD');
+        integer(unit.extraTurn ?? 0, 0, 1, 'Дополнительный ход');
         const slowTurns = integer(unit.slowTurns ?? 0, 0, 3, 'Длительность замедления SPD');
         const buffSelf = unit.buffSelf ?? false;
         if (typeof buffSelf !== 'boolean') throw new TypeError('Укажите цель бафа SPD');
@@ -117,7 +129,7 @@ const SwTicks = (() => {
         if (buffTurns) checkTarget(teams, side, buffTarget);
         if (slowTurns) checkTarget(teams, 1 - side, unit.slowTarget);
         return { ...unit, ...parts, ...buff, buffTurns, buffSelf, buffTarget, slowTurns, side, slot, step, boostATB, passive,
-          soloTicks: Math.ceil(FULL / step), readyAt: null, actedAt: null };
+          flatPassive, elsharion, miriam, soloTicks: Math.ceil(FULL / step), readyAt: null, actedAt: null };
       });
     });
     if (!units.length) throw new RangeError('Добавьте монстра');
@@ -129,9 +141,15 @@ const SwTicks = (() => {
     return down ? -SPD_DOWN : up ? unit.buffPercent : 0;
   }
 
+  // The ATB accumulator and the UI always use the same pre-multiplier speed.
+  function passiveBonus(unit, stacks) {
+    return unit.elsharion ? Math.min(100, stacks * 5) : unit.flatPassive || 0;
+  }
+  function baseAtTick(unit, stacks) {
+    return unit.passive ? unit.passive.speeds[stacks] : unit.speed + passiveBonus(unit,stacks);
+  }
   function frameSpeed(unit, frame, i) {
-    const speed = unit.passive ? unit.passive.speeds[frame.stacks[i]] : unit.speed;
-    return speed * (SCALE + speedModifier(unit, frame.remaining[i], frame.slowed[i])) / SCALE;
+    return baseAtTick(unit,frame.stacks[i]) * (SCALE + speedModifier(unit, frame.remaining[i], frame.slowed[i])) / SCALE;
   }
 
   // Input order is the fallback priority for equal ATB. Never sort in place.
@@ -173,6 +191,15 @@ const SwTicks = (() => {
     const remaining = units.map(() => 0);
     const slowed = units.map(() => 0);
     const stacks = units.map(u => u.passive?.initial ?? 0);
+    const tracker = passives.createTracker(units);
+    tracker?.update(stacks,remaining);
+    units.forEach((unit,i) => {
+      if (!unit.elsharion) return;
+      const start = baseAtTick(unit,stacks[i]);
+      unit.step = start * gain;
+      unit.soloTicks = Math.ceil(FULL / unit.step);
+      unit.buffedSpeed = start * (100 + unit.buffPercent) / 100;
+    });
     const turnsTaken = units.map(() => 0);
     const crit = units.map(() => 0);
     const snapshot = (tick, actor, appliedATB = null) => ({
@@ -188,7 +215,7 @@ const SwTicks = (() => {
       const appliedATB = applyATB(frames[tick - 1], units, bars);
       for (let i = 0; i < units.length; i++) {
         const multiplier = SCALE + speedModifier(units[i], remaining[i], slowed[i]);
-        const step = units[i].passive ? units[i].passive.speeds[stacks[i]] * gain : units[i].step;
+        const step = baseAtTick(units[i],stacks[i]) * gain;
         bars[i] += step * multiplier;
         if (bars[i] >= FULL * SCALE) units[i].readyAt ??= tick;
       }
@@ -203,14 +230,30 @@ const SwTicks = (() => {
         frame.boost = unit.boostATB;
         frame.cast = unit.buffTurns;
         frame.slowCast = unit.slowTurns;
+        if (unit.hammer) frame.hammer = unit.hammer;
       }
       unit.actedAt ??= tick;
       turns.push(frame);
+      finishTurn(frame);
 
+      // An immediate action spends another turn of the caster's effects.
+      // It neither advances the clock nor repeats the opening cast.
+      if (unit.extraTurn && turnsTaken[actor] === 1 && turns.length < turnCount) {
+        const extra = snapshot(tick, actor);
+        extra.extra = true;
+        turns.push(extra);
+        finishTurn(extra);
+      }
+    }
+
+    function finishTurn(frame) {
+      const { actor } = frame;
+      const unit = units[actor];
       // Spend the actor's old buff before resolving this turn's effects.
       // Newly applied SPD changes the next tick, never the current ATB.
       bars[actor] = 0;
       turnsTaken[actor]++;
+      tracker?.finish(actor,turnsTaken[actor] === 1);
       if (upLeft[actor]) upLeft[actor]--;
       if (downLeft[actor]) downLeft[actor]--;
       if (crit[actor]) crit[actor]--;
@@ -234,6 +277,7 @@ const SwTicks = (() => {
           + Number(passive.shield && turnsTaken[i] < 3)
           + Number(remaining[i] > 0) + Number(crit[i] > 0);
       }
+      tracker?.update(stacks,remaining);
     }
     return { units, frames, turns };
   }
@@ -292,7 +336,7 @@ const SwTicks = (() => {
   }
 
   return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING, SPD_DOWN,
-    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, targets, simulate, opening });
+    leaderBonus, speedParts, speedBuff, frameSpeed, passiveBonus, minSpeed, targets, simulate, opening });
 })();
 
 if (typeof module !== 'undefined') module.exports = SwTicks;

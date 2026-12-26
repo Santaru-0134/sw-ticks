@@ -1,7 +1,7 @@
 // A single contextual tip attached to the live calculator. Nothing here owns
 // a second battle or writes settings on start/exit. All changes go through render.
 'use strict';
-function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape, icon, emblem, memberLabel }) {
+function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape, icon, emblem, memberLabel, hammerNotes }) {
   const $ = s => document.querySelector(s);
   const tip = document.createElement('aside');
   tip.className = 'guide';
@@ -53,6 +53,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
     unmark();
     tip.remove();
     launch.innerHTML = icon('speed') + 'Подобрать SPD';
+    document.body.classList.remove('guiding');
     launch.setAttribute('aria-expanded','false');
   }
 
@@ -84,6 +85,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
 
   function toggle() {
     if (active()) return end();
+    document.body.classList.add('guiding');
     launch.innerHTML = icon('x') + 'Завершить подбор';
     launch.setAttribute('aria-expanded','true');
     go('first');
@@ -147,9 +149,9 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       title:strict ? 'Строгий порядок после первого хода' : 'Подобранные скорости без вклина',
       text:'Зелёные числа — +SPD из игры. Примени их, чтобы обновить порядок ходов ниже.',
       extra:`<div class="guide-result guide-label"><span>Порядок</span><span>+SPD</span><span>В бою</span><span>Тик</span></div>
-        ${lines}${note ? `<p class="guide-warn">${note}</p>` : ''}
+        ${lines}${hammerNotes(result,strict)}${note ? `<p class="guide-warn">${note}</p>` : ''}
         ${alternative?.status === 'ok' ? button('strict',strict ? 'Вернуть минимум' : 'Развести равные шкалы после старта') : ''}
-        <small>Проверено в симуляции. Дополнительные ходы и неучтённые пассивки могут изменить результат.</small>`,
+        <small>Проверено в симуляции. Случайные дополнительные ходы и неучтённые пассивки могут изменить результат.</small>`,
     };
   }
 
@@ -165,7 +167,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
     if (!relevant(step)) return move(1);
     unmark();
     result = null;
-    let title, text, extra = '', optional = false, next = 'Далее', anchor = team(0).querySelector('.column-titles, .add');
+    let title, text, extra = '', optional = false, next = 'Далее', anchor = team(0).querySelector('.column-titles, .team-foot');
     const invalid = $('#teams [aria-invalid]');
     const onlyFollowerSwift = issue && [...document.querySelectorAll('#teams [aria-invalid]')].every(input => {
       const i = Number(input.closest('.unit')?.dataset.slot);
@@ -183,7 +185,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       mark(first ? row(0).querySelector('.unit-name') : anchor);
       if (!first) next = '';
     } else if (step === 'threat') {
-      anchor = team(1).querySelector('.column-titles, .add');
+      anchor = team(1).querySelector('.column-titles, .team-foot');
       title = 'Кто может вклиниться?';
       text = 'Скорость соперника нужна, чтобы проверить, успеет ли он сходить между союзниками.';
       if (theirs.length) text += ' Копия заменит первого соперника.';
@@ -194,7 +196,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       anchor = team(0).querySelector('.team-top');
       title = 'Выставь лидерки скорости';
       text = 'Выбери бонус обеих команд. Без лидерки оставь 0%.';
-      if (battle().teams.some(t => t.lead)) text += ' Для исключения открой «Эффекты» монстра → «Лидер» → «Без лидерки».';
+      if (battle().teams.some(t => t.lead)) text += ' Для исключения открой «Руны и эффекты» монстра → «Лидер» → «Без лидерки».';
       mark(team(0).querySelector('.bonus-select'),team(1).querySelector('.bonus-select'));
       optional = true;
     } else if (step === 'speed') {
@@ -229,11 +231,11 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
       optional = true;
     } else if (step === 'team') {
       const add = team(0).querySelector('.add');
-      anchor = add || row(0);
+      anchor = add?.parentElement || row(0);
       title = 'Собери команду по порядку';
       text = 'Добавь союзников в порядке ходов. Их +SPD подберём дальше.';
-      if (count > 1) text += ' Отметь Swift, если он надет. Меняй порядок через «…» → «Выше» или «Ниже».';
-      if (battle().teams[0].lead) text += ' Исключения для лидерки — в «Эффектах».';
+      if (count > 1) text += ' Отметь Swift, если он надет. Меняй порядок через портрет → «Выше» или «Ниже».';
+      if (battle().teams[0].lead) text += ' Исключения для лидерки — в окне «Руны и эффекты».';
       mark(add, ...team(0).querySelectorAll('.unit:not([data-slot="0"]) .more'));
       next = count > 1 ? 'Команда готова' : '';
     } else if (step === 'targets') {
@@ -325,6 +327,7 @@ function createSpeedGuide({ battle, render, pick, expanded, setExpanded, escape,
     }
     if (['boost','buff','both'].includes(action)) {
       if (!SwBattle.setBuffTurns(battle().teams[0],first,action === 'boost' ? 0 : first.buffTurns || 2)) return;
+      delete first.hammer;
       if (action === 'buff' || !(first.boost > 0)) delete first.boostTarget;
       first.boost = action === 'buff' ? 0 : first.boost > 0 ? first.boost : 30;
       expand(0,true);

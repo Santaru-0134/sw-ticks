@@ -4,7 +4,7 @@ const SwBattle = (() => {
   const { simulate, RATES } = typeof module !== 'undefined' ? require('./engine') : SwTicks;
   const catalog = typeof module !== 'undefined' ? require('./catalog') : SwCatalog;
   const skills = typeof module !== 'undefined' ? require('./skills') : SwSkills;
-  const targetFields = { boost: 'boostTarget', buffTurns: 'buffTarget', slowTurns: 'slowTarget' };
+  const { targetFields, matchesSkill } = typeof module !== 'undefined' ? require('./passives') : SwPassives;
   const key = 'sw-ticks.battle.v2';
 
   function empty(mode = 'normal') {
@@ -33,6 +33,8 @@ const SwBattle = (() => {
     return skillsFor(monsterId).filter(({ effects }) => {
       const fields = Object.entries(effects);
       return fields.length > 0 && fields.every(([key, effect]) =>
+        key === 'hammer' ? effect.value === 2 && effect.target === 'all' :
+        key === 'extraTurn' ? effect.value === 1 && effect.target === 'self' :
         (key === 'boost' || key === 'buffTurns') && effect.value > 0 &&
         ['all', 'self', 'ally'].includes(effect.target));
     }).sort((a, b) => a.slot - b.slot);
@@ -44,32 +46,10 @@ const SwBattle = (() => {
     }
   }
 
-  // Saved battles and manual edits use the same fields as a preset. Never
-  // persist a second selection that can drift from the simulated effects.
-  function matchesSkill(unit, source, skill) {
-    if (unit.monsterId !== skill.monsterId) return false;
-    let recipient;
-    for (const [field, targetField] of Object.entries(targetFields)) {
-      const effect = skill.effects[field];
-      if ((unit[field] ?? 0) !== (effect?.value ?? 0)) return false;
-      const target = unit[targetField];
-      if (!effect || effect.target === 'all') {
-        if (target) return false;
-        continue;
-      }
-      if (!target || target.side !== (effect.target === 'enemy' ? 1 - source.side : source.side)) return false;
-      if (effect.target === 'self') {
-        if (target.slot !== source.slot) return false;
-      } else {
-        recipient ??= target;
-        if (target.side !== recipient.side || target.slot !== recipient.slot) return false;
-      }
-    }
-    return true;
-  }
-
   function clearSkill(unit) {
     unit.boost = unit.buffTurns = unit.slowTurns = 0;
+    delete unit.hammer;
+    delete unit.extraTurn;
     delete unit.buffSelf;
     for (const field of Object.values(targetFields)) delete unit[field];
   }
@@ -85,6 +65,14 @@ const SwBattle = (() => {
     const next = { boost: 0, slowTurns: 0 };
     let buffTurns = 0;
     for (const [field, effect] of Object.entries(skill.effects)) {
+      if (field === 'hammer' && effect.value === 2 && effect.target === 'all') {
+        next.hammer = effect.value;
+        continue;
+      }
+      if (field === 'extraTurn' && effect.value === 1 && effect.target === 'self') {
+        next.extraTurn = 1;
+        continue;
+      }
       if (!Object.hasOwn(targetFields, field) || !Number.isFinite(effect.value) || !effect.value) {
         throw new RangeError('Проверь параметры навыка');
       }
@@ -108,6 +96,8 @@ const SwBattle = (() => {
     if (!setBuffTurns(battle.teams[source.side], unit, buffTurns)) {
       throw new RangeError('В команде уже есть другой источник бафа SPD');
     }
+    delete unit.hammer;
+    delete unit.extraTurn;
     delete unit.buffSelf;
     for (const field of Object.values(targetFields)) delete unit[field];
     Object.assign(unit, next);

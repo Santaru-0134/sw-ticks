@@ -1,6 +1,20 @@
 // First-turn SPD/ATB only, assuming successful application. Both monsterId
 // and skillId are Com2uS IDs. swarfarmId identifies the source /api/v2/skills/ row.
+// Each skill-up scales the same base. Resolve once, before manual editing.
+function boostLevels(base, upgrades) {
+  const values = [base];
+  let percent = 0;
+  for (const step of upgrades) {
+    percent += step;
+    values.push(base * (100 + percent) / 100);
+  }
+  return Object.freeze(values);
+}
+
 const SwSkills = [
+  // Miriam. The optional GREAT outcome is selected explicitly in the editor.
+  { monsterId: 25812, skillId: 15607, swarfarmId: 3256, slot: 2, name: 'Beneficial Hammering',
+    effects: { hammer: { value: 2, target: 'all' } } },
   // Megan (first awakening)
   { monsterId: 15911, skillId: 7311, swarfarmId: 600, slot: 3, name: 'Spell of Strengthening',
     effects: { boost: { value: 20, target: 'all' } } },
@@ -393,9 +407,83 @@ const SwSkills = [
   // Old Wood (Light, 1A)
   { monsterId: 35014, skillId: 24214, swarfarmId: 5239, slot: 3, name: "World Tree Blessing",
     effects: { boost: { value: 30, target: 'all' } } },
+
+  // Zephicus (19513)
+  { monsterId: 19513, skillId: 10313, swarfarmId: 346, slot: 3, name: "Spiritism",
+    effects: { buffTurns: { value: 3, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Kroa (21015)
+  { monsterId: 21015, skillId: 11815, swarfarmId: 1437, slot: 3, name: "Owl's Hoot",
+    effects: { buffTurns: { value: 3, target: 'all' }, extraTurn: { value: 1, target: 'self' } } },
+  // Legolas (34712)
+  { monsterId: 34712, skillId: 23907, swarfarmId: 5073, slot: 2, name: "Power of Mirkwood",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Legolas (34713)
+  { monsterId: 34713, skillId: 23908, swarfarmId: 5074, slot: 2, name: "Power of Mirkwood",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Legolas (34715)
+  { monsterId: 34715, skillId: 23910, swarfarmId: 5076, slot: 2, name: "Power of Mirkwood",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Elder Horn (35312)
+  { monsterId: 35312, skillId: 24407, swarfarmId: 5263, slot: 2, name: "Leaf Blessing",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Elder Horn (35313)
+  { monsterId: 35313, skillId: 24408, swarfarmId: 5264, slot: 2, name: "Leaf Blessing",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Elder Horn (35315)
+  { monsterId: 35315, skillId: 24410, swarfarmId: 5266, slot: 2, name: "Leaf Blessing",
+    effects: { buffTurns: { value: 2, target: 'self' }, extraTurn: { value: 1, target: 'self' } } },
+  // Racuni (21012)
+  { monsterId: 21012, skillId: 11807, swarfarmId: 1428, slot: 2, name: "Rabbit's Agility",
+    effects: { boost: { value: 100, target: 'ally' }, buffTurns: { value: 2, target: 'ally' } } },
+  // Dova (21014)
+  { monsterId: 21014, skillId: 11809, swarfarmId: 1429, slot: 2, name: "Rabbit's Agility",
+    effects: { boost: { value: 100, target: 'ally' }, buffTurns: { value: 2, target: 'ally' } } },
+  // Bernard (11533)
+  { monsterId: 11533, skillId: 2563, swarfarmId: 2656, slot: 3, name: "Tailwind",
+    boostUpgrades: [5, 10], effects: { boost: { value: 30, target: 'all' }, buffTurns: { value: 2, target: 'all' } } },
+  // Konamiya (10911)
+  { monsterId: 10911, skillId: 1906, swarfarmId: 81, slot: 2, name: "Resurge",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Teon (10914)
+  { monsterId: 10914, skillId: 1909, swarfarmId: 85, slot: 2, name: "Resurge",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Olivia (20113)
+  { monsterId: 20113, skillId: 10908, swarfarmId: 1271, slot: 2, name: "Briefing",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Illianna (20114)
+  { monsterId: 20114, skillId: 10909, swarfarmId: 1272, slot: 2, name: "Briefing",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Imesety (20613)
+  { monsterId: 20613, skillId: 11413, swarfarmId: 1354, slot: 3, name: "Marching Shout",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Nezuko Kamado (31913)
+  { monsterId: 31913, skillId: 21413, swarfarmId: 4623, slot: 3, name: "Exploding Blood Sword",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Vermilion Bird Dancer (32613)
+  { monsterId: 32613, skillId: 22013, swarfarmId: 4707, slot: 3, name: "Vermilion Dance",
+    effects: { boost: { value: 100, target: 'ally' } } },
+  // Conrad (16214)
+  { monsterId: 16214, skillId: 7414, swarfarmId: 707, slot: 3, name: "Trade",
+    effects: { boost: { value: boostLevels(20, [5, 5, 5]).at(-1), target: 'all' } } },
+  // Elucia (10131)
+  { monsterId: 10131, skillId: 1156, swarfarmId: 2144, slot: 2, name: "Purify",
+    boostUpgrades: [20], effects: { boost: { value: 25, target: 'ally' } } },
+  // Belladeon (11034)
+  { monsterId: 11034, skillId: 2064, swarfarmId: 2221, slot: 3, name: "Mobilize",
+    boostUpgrades: [10], effects: { boost: { value: 30, target: 'all' } } },
+  // Megan (15931)
+  { monsterId: 15931, skillId: 7361, swarfarmId: 3295, slot: 3, name: "Spell of Strengthening",
+    boostUpgrades: [10], effects: { boost: { value: 20, target: 'all' } } },
+  // Purian (11731)
+  { monsterId: 11731, skillId: 2761, swarfarmId: 5177, slot: 3, name: "Adrenaline",
+    boostUpgrades: [10], effects: { boost: { value: 50, target: 'all' } } },
 ];
 
 for (const skill of SwSkills) {
+  if (skill.boostUpgrades) {
+    Object.freeze(skill.boostUpgrades);
+    skill.boostLevels = boostLevels(skill.effects.boost.value, skill.boostUpgrades);
+  }
   for (const effect of Object.values(skill.effects)) Object.freeze(effect);
   Object.freeze(skill.effects);
   Object.freeze(skill);

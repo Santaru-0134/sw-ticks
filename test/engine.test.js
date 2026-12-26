@@ -38,6 +38,9 @@ test('Icaru and Chilling follow the team leader while Shumar and the opponent ke
     const { units, frames } = simulate(c, 1);
     return units.map((u, i) => frameSpeed(u, frames[0], i));
   };
+  assert.deepEqual(start(), [300, 359, 328, 280]);
+  assert.deepEqual(simulate(c, 1).frames[1].bars, [21000, 25130, 22960, 19600]);
+  c.teams[0].units[2].passiveOff = true;
   assert.deepEqual(start(), [300, 359, 303, 280]);
   assert.deepEqual(simulate(c, 1).frames[1].bars, [21000, 25130, 21210, 19600]);
   c.teams[0].lead = 33;

@@ -111,6 +111,18 @@ test('skill highlight follows manual edits, saves, duplicate targets and reorder
 
 // Independent manual inputs, including the shared recipient of both S2 effects.
 const cases = [
+  [19513, 10313, { buffTurns: 3, buffTarget: source, extraTurn: 1 }],
+  [21015, 11815, { buffTurns: 3, extraTurn: 1 }],
+  [34712, 23907, { buffTurns: 2, buffTarget: source, extraTurn: 1 }],
+  [21012, 11807, { boost: 100, boostTarget: ally, buffTurns: 2, buffTarget: ally }],
+  [21014, 11809, { boost: 100, boostTarget: ally, buffTurns: 2, buffTarget: ally }],
+  [10911, 1906, { boost: 100, boostTarget: ally }],
+  [11533, 2563, { boost: 30, buffTurns: 2 }],
+  [15931, 7361, { boost: 20 }],
+  [11034, 2064, { boost: 30 }],
+  [10131, 1156, { boost: 25, boostTarget: ally }],
+  [11731, 2761, { boost: 50 }],
+  [16214, 7414, { boost: 23 }],
   [18012, 8812, { boost: 30, buffTurns: 1 }],
   [18011, 8811, { boost: 30 }],
   [19615, 10410, { boost: 40, boostTarget: ally }],
@@ -193,7 +205,30 @@ test('different awakening levels cannot share a binding even for the same skill 
   assert.throws(() => applySkill(b, source, 11607), /недоступен/);
   assert.deepEqual(b, before);
   assert.equal(applySkill(b, source, 11657).boost, -50);
-  assert.deepEqual(skillsFor(11533), []); // Tailwind 2A has ATB skill-ups.
+  const bernard = setup(11533);
+  assert.throws(() => applySkill(bernard, source, 2513), /недоступен/);
+  assert.equal(applySkill(bernard, source, 2563).boost, 30);
+});
+
+test('2A starts unskilled, recognizes each upgrade and keeps the saved amount', () => {
+  for (const [id, levels] of [[11533,[30,31.5,34.5]], [15931,[20,22]], [11034,[30,33]],
+                              [10131,[25,30]], [11731,[50,55]]]) {
+    const b = setup(id);
+    const skill = allySkillsFor(id)[0];
+    assert.deepEqual(skill.boostLevels, levels);
+    const caster = applySkill(b, source, skill.skillId, ally);
+    assert.equal(caster.boost, levels[0]);
+    for (const value of levels) {
+      caster.boost = value;
+      const saved = restore({ getItem: () => JSON.stringify(b) });
+      assert.equal(saved.teams[0].units[0].boost, value);
+      assert.ok(matchesSkill(saved.teams[0].units[0], source, skill));
+      assert.equal(simulate(saved).turns[0].boost, value * 1000);
+    }
+    caster.boost = 12.35;
+    assert.ok(!matchesSkill(caster, source, skill));
+    assert.equal(applySkill(b, source, skill.skillId, ally).boost, levels[0]);
+  }
 });
 
 test('Chilling S2 uses the existing speed and critical rate passive interaction', () => {
@@ -234,7 +269,7 @@ test('missing targets, wrong IDs, wrong side and SPD conflicts leave the entire 
   assert.throws(() => applySkill(b, source, 2, ally), /недоступен/); // slot
   assert.throws(() => applySkill(b, { side: 2, slot: 0 }, 17014), /источник/);
   assert.deepEqual(b, before);
-  assert.deepEqual(skillsFor(15931), []); // Megan 2A cannot inherit 1A.
+  assert.throws(() => applySkill(setup(15931), source, 7311), /недоступен/);
   assert.deepEqual(skillsFor(null), []);
   setBuffTurns(team, team.units[1], 0);
   applySkill(b, source, 17009, ally);

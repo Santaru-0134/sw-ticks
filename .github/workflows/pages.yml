@@ -1,4 +1,4 @@
-name: Test and publish SW Ticks
+name: Test and publish Santaru Ticks
 
 on:
   push:

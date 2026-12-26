@@ -57,6 +57,17 @@ const MonsterPicker = (() => {
       }
       const family = localized ? m.familyRu : m.family;
       const sub = [elements[m.element], m.form ? (m.family !== m.name ? family : '') : 'Без пробуждения'];
+      const passive = SwPassives.definition({monsterId:m.id});
+      if (passive) sub.push(passive.speed ? `Пассивка +${passive.speed} SPD` :
+        m.id === SwPassives.MIRIAM ? 'Усиление бафа SPD' : '+5 SPD за баф');
+      for (const { slot, effects } of SwBattle.allySkillsFor(m.id)) {
+        const parts = [];
+        if (effects.boost) parts.push('+' + effects.boost.value + '% ATB');
+        if (effects.buffTurns) parts.push('баф SPD');
+        if (effects.hammer) parts.push('ATK, DEF / GREAT');
+        if (effects.extraTurn) parts.push('доп. ход');
+        sub.push('S' + slot + ' · ' + parts.join(', '));
+      }
       row.querySelector('.entry-text small').textContent = sub.filter(Boolean).join(' · ');
       row.title = [...new Set([m.name, m.nameRu, m.family, m.familyRu, m.badge,
         elements[m.element], m.stars + '★', m.speed + ' SPD'].filter(Boolean))].join(' · ');
@@ -149,7 +160,7 @@ const MonsterPicker = (() => {
   };
   $('#back-to-list').onclick = () => {
     picker.classList.remove('manual');
-    $('#picker-title').textContent = previous ? 'Заменить монстра' : 'Добавить монстра';
+    $('#picker-title').textContent = previous ? 'Заменить монстра' : addTitle;
     input.focus();
   };
   manual.onsubmit = event => {
@@ -159,13 +170,15 @@ const MonsterPicker = (() => {
       plus: previous?.plus ?? 0, swift: previous?.swift ?? false, boost: previous?.monsterId ? 0 : previous?.boost ?? 0 });
   };
 
-  function open(unit, callback, { remember = true } = {}) {
+  let addTitle;
+  function open(unit, callback, { remember = true, side = 0 } = {}) {
+    addTitle = side ? 'Добавить соперника' : 'Добавить союзника';
     rememberChoice = remember;
     picker.classList.remove('manual');
     previous = unit;
     onChoose = callback;
     element = forms.value = input.value = '';
-    $('#picker-title').textContent = previous ? 'Заменить монстра' : 'Добавить монстра';
+    $('#picker-title').textContent = previous ? 'Заменить монстра' : addTitle;
     $('#pick-note').textContent = previous
       ? 'Руны и артефакты сохранятся. Эффекты навыков и личная лидерка сбросятся.'
       : 'Базовая SPD подставится автоматически.';

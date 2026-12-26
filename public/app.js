@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const { FULL, RATES, MAX_UNITS, MAX_PLUS, CHILLING, SPD_DOWN,
-    leaderBonus, speedParts, speedBuff, frameSpeed, minSpeed, targets, simulate, opening } = SwTicks;
+    leaderBonus, speedParts, frameSpeed, passiveBonus, minSpeed, targets, simulate } = SwTicks;
   const $ = selector => document.querySelector(selector);
   const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const escape = s => String(s).replace(/[&<>"']/g, char =>
@@ -16,7 +16,7 @@
     boost: ['ATB от навыка', 'Процент залива или снижения шкалы хода, который даёт навык этого монстра. Для снижения введи число со знаком минус.'],
     artifact: ['SPD UP от артефактов', 'Суммарный процент усиления бафа скорости с обоих артефактов этого монстра.'],
     buffTurns: ['Баф скорости', 'Длительность бафа скорости, который накладывает этот монстр.'],
-    lead: ['Лидерский бонус', 'Бонус скорости от лидерского навыка, действующий на монстра. Для исключений открой «Эффекты» → «Лидер».'],
+    lead: ['Лидерский бонус', 'Бонус скорости от лидерского навыка, действующий на монстра. Для исключений открой «Руны и эффекты» → «Лидер».'],
     leadOverride: ['Лидер монстра', 'Выбери «Без лидерки», если бонус не подходит этому монстру. «Как у команды» вернёт общий бонус.'],
   };
 
@@ -80,20 +80,50 @@
   const label = u => u.name.trim() || `Монстр ${u.side + 1}.${u.slot + 1}`;
   const name = u => escape(memberLabel(u.side, u.slot));
   const dialog = $('#dialog');
-  const pageSize = 4;
+  const history = SwWorkspace.history();
+  const tuneButton = $('[data-action="tune"]');
+  let tuneResult, toastTimer;
+  function notify(message) {
+    clearTimeout(toastTimer);
+    $('#toast').textContent = message;
+    toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 2500);
+  }
+  function remember(input) {
+    session.save(config);
+    history.record(config, input);
+    $('[data-action="undo"]').disabled = !history.available;
+  }
+  function replaceBattle(next) {
+    if (!next) return;
+    guide.end();
+    config = next;
+    dialog.close();
+    render();
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'z' || !event.ctrlKey && !event.metaKey ||
+        event.shiftKey || event.altKey || $('dialog[open]') ||
+        event.target.matches('input, textarea, [contenteditable]') || !history.available) return;
+    event.preventDefault();
+    replaceBattle(history.undo());
+  });
+  // A soft keyboard can cover the bottom action bar without changing the layout viewport.
+  window.visualViewport?.addEventListener('resize', () => {
+    document.body.classList.toggle('keyboard', visualViewport.height + 110 < innerHeight);
+  });
   const expanded = new WeakSet();
   const session = SwBattle.openSession(location.search);
   let config = session.load();
   $('#practice').hidden = !session.practice;
-  if (session.practice) document.title = 'Учебный бой · SW Ticks';
+  if (session.practice) document.title = 'Учебный бой · Santaru Ticks';
   if (location.protocol === 'file:') {
     document.querySelectorAll('a[href="guide/"]').forEach(link => link.href = 'guide/index.html');
     $('#practice a').href = 'index.html';
   }
   let run, insight, selectedUnit;
-  let page = 0, selectedTurn = null, selectedTick = null;
+  let page = 0, pageSize = 3, selectedTurn = null, selectedTick = null;
   const guide = createSpeedGuide({ battle: () => config, render, pick, expanded, setExpanded,
-    escape, icon, emblem, memberLabel });
+    escape, icon, emblem, memberLabel, hammerNotes });
 
   function emblem(u) {
     const m = SwCatalog.savedForm(u.monsterId);
@@ -119,8 +149,11 @@
       onPicked?.();
       render();
       if (guide.active()) return;
-      $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`).focus({preventScroll:true});
-    }, { remember: !session.practice });
+      const speed = $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`);
+      if (matchMedia('(max-width: 640px)').matches) {
+        speed.closest('.unit').scrollIntoView({block:'nearest'});
+      } else speed.focus({preventScroll:true});
+    }, { remember: !session.practice, side });
   }
 
   const fields = {
@@ -146,7 +179,7 @@
   function leaderSelect(value, context) {
     const [label, min, max] = fields.lead;
     const current = Number.isFinite(value) && value >= min && value <= max ? value : 0;
-    return `${info('lead')}<label>${label}
+    return `${info('lead')}<label>${icon('crown')}${label}
       <span class="bonus-select">
         <select data-field="lead" aria-label="${label}, ${context}" aria-description="${hints.lead[1]}">${leaderOptions(current)}</select>
         ${icon('chevron')}
@@ -302,13 +335,16 @@
     return Object.values(skill.effects).some(e => e.target === 'ally');
   }
 
-  function skillSummary(skill, choosing = false) {
+  function skillSummary(skill, choosing = false, boost = skill.effects.boost?.value, hammer) {
+    if (skill.effects.hammer) return hammer === 3 ? 'GREAT · ATK, DEF и щит всей команде на 3 хода' :
+      'ATK и DEF всей команде на 2 хода. Вариант GREAT выбирается в окне монстра';
     const labels = { all: 'Всей команде', self: 'Себе', ally: 'Союзнику' };
     const groups = new Map();
     for (const [field, { value, target }] of Object.entries(skill.effects)) {
       if (choosing && target !== 'ally') continue;
       if (!groups.has(target)) groups.set(target, []);
-      groups.get(target).push(field === 'boost' ? `${signedPercent(value)} ATB` : `баф SPD на ${duration(value)}`);
+      groups.get(target).push(field === 'extraTurn' ? 'дополнительный ход' :
+        field === 'boost' ? `${signedPercent(boost)} ATB` : `баф SPD на ${duration(value)}`);
     }
     return [...groups].map(([target, parts]) =>
       (choosing ? '' : labels[target] + ' — ') + parts.join(' и ')).join(' · ');
@@ -316,17 +352,25 @@
 
   function skillButtons(u) {
     const skills = SwBattle.allySkillsFor(u.monsterId);
-    if (!skills.length) return '';
+    const passive = SwPassives.definition(u);
+    if (!skills.length && !passive) return '';
+    const badge = passive ? `<button type="button" class="skill-choice passive-choice" data-action="passive"
+      aria-label="Пассивка · ${escape(u.name)}" aria-description="${passive.hint}" aria-pressed="${!u.passiveOff}"
+      data-hint="${passive.hint}&#10;Нажми для переключения">
+      <img src="skill-icons/${passive.id}.png" width="32" height="32" alt=""><span aria-hidden="true">П</span>
+    </button>` : '';
     return `<div class="unit-skills" role="group" aria-label="Навыки ${escape(u.name)}">${skills.map(skill =>
       `<button type="button" class="skill-choice" data-action="skill" data-skill="${skill.skillId}"
         aria-label="${escape(u.name)} · S${skill.slot} · ${escape(skill.name)}">
         <img src="skill-icons/${skill.skillId}.png" width="32" height="32" alt="">
         <span aria-hidden="true">S${skill.slot}</span>
-      </button>`).join('')}</div>`;
+      </button>`).join('')}${badge}</div>`;
   }
 
   function updateSkills(row, unit, side, slot, lockHint) {
-    const buttons = row.querySelectorAll('.skill-choice');
+    const passive = row.querySelector('.passive-choice');
+    passive?.setAttribute('aria-pressed',String(!unit.passiveOff));
+    const buttons = row.querySelectorAll('[data-skill]');
     if (!buttons.length) return;
     const skills = SwBattle.allySkillsFor(unit.monsterId);
     for (const button of buttons) {
@@ -334,7 +378,12 @@
       const active = SwBattle.matchesSkill(unit, { side, slot }, skill);
       const locked = !!lockHint && !!skill.effects.buffTurns;
       const targeted = needsAlly(skill);
-      const summary = skillSummary(skill);
+      const summary = skillSummary(skill, false, active ? unit.boost : undefined, unit.hammer);
+      if (skill.boostLevels) {
+        const select = row.querySelector(`[data-boost-level="${skill.skillId}"]`);
+        select.parentElement.hidden = !active;
+        if (active) select.value = String(unit.boost);
+      }
       const action = locked ? lockHint : active ? 'Нажми, чтобы снять' :
         targeted ? 'Выбрать цель' : 'Применить на первом ходу';
       button.setAttribute('aria-pressed', active);
@@ -342,7 +391,8 @@
       if ((targeted && !active) || locked) button.setAttribute('aria-haspopup', 'dialog');
       else button.removeAttribute('aria-haspopup');
       button.setAttribute('aria-description', `${summary}. ${action}`);
-      button.dataset.hint = `S${skill.slot} · ${skill.name}\n${summary}\n${action}`;
+      const levels = skill.boostLevels ? '\nПрокачка навыка — в окне «Руны и эффекты»' : '';
+      button.dataset.hint = `S${skill.slot} · ${skill.name}\n${summary}${levels}\n${action}`;
     }
   }
 
@@ -354,7 +404,7 @@
       return chooseTarget(side, slot, null, skill);
     } else SwBattle.applySkill(config, source, skill.skillId, target);
     const row = $(`.team[data-side="${side}"] .unit[data-slot="${slot}"]`);
-    row.querySelector('[data-field=boost]').value = unit.boost;
+    row.querySelector('[data-field=boost]').value = fmt(unit.boost);
     row.querySelector('[data-field=slowTurns]').value = unit.slowTurns || 'off';
     calculate(true);
   }
@@ -432,6 +482,14 @@
     const effects = receivedEffects(config.teams[side],side,slot)
       .concat(skills.filter(e => e.type === 'down' || e.type === 'spd-down'));
     const extra = [];
+    if (u.extraTurn) extra.push('Доп. ход');
+    if (u.hammer === 3) extra.push('GREAT');
+    if (u.hammer === 2) extra.push('ATK + DEF');
+    const passive = SwPassives.definition(u);
+    if (passive && (!u.hammer || u.passiveOff)) extra.push(u.passiveOff ? 'Пассивка выкл.' : passive.speed ? `+${passive.speed} SPD` :
+      u.monsterId === SwPassives.MIRIAM ? 'Баф SPD +10 п. п.' : '+5 SPD за баф');
+    if (u.will) extra.push('Will');
+    if (u.runeShield) extra.push('Shield');
     if (u.leadOverride != null) extra.push(u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`);
     if (Number.isFinite(u.artifact) && u.artifact > 0) extra.push(`Арт. +${u.artifact}%`);
     if (u.monsterId === CHILLING && u.chilling && u.chilling !== 'off') {
@@ -440,9 +498,12 @@
     const text = [...effects.map(e => e.hint), ...extra].join(' · ');
     const summary = row.querySelector('.effect-summary');
     const compact = effects.length + extra.length > 2;
+    const active = row.querySelector('[data-skill][aria-pressed=true] span');
     const badges = effects.map(e => effects.length > 2 ? e.mark : e.compact);
+    if (active) badges.unshift(active.textContent);
     const notes = compact && extra.length > 1 ? [`ещё ${extra.length}`] : extra;
     summary.innerHTML = [...badges,...notes.map(escape)].map(item => `<span>${item}</span>`).join(' ');
+    if (!summary.innerHTML) summary.innerHTML = `<span class="base-note">База ${escape(u.base)}</span>`;
     summary.title = text;
     const settings = [...skills.map(e => e.hint), ...extra].join(' · ');
     row.querySelector('.effects-toggle').title = settings || 'Лидер, база, изменение шкалы хода, эффекты SPD и артефакты';
@@ -453,22 +514,52 @@
   function activeSpeed(f, i, compact = false) {
     const left = f.remaining[i] || f.slowed[i];
     const stacks = f.stacks[i];
-    if (!left && (compact || !stacks)) return '';
     const u = run.units[i];
+    const bonus = passiveBonus(u,stacks);
+    const detail = u.elsharion && bonus ? `Бафов команды — ${stacks} · +${bonus} SPD` :
+      u.flatPassive ? `Шумар при полном HP · +${bonus} SPD` : '';
+    const note = detail ? `<small class="passive-stat" title="${detail}">+${bonus} SPD</small>` : '';
+    if (!left && (compact || (!stacks && !bonus))) return note;
     const down = f.slowed[i] > 0;
     const pct = signedPercent(down ? -SPD_DOWN : u.buffPercent);
-    const hint = `${down ? 'Замедление' : 'Баф'} SPD ${pct} · ещё ${duration(left)}`;
+    const aura = u.miriam && f.remaining[i] ? ' · Мириам' : '';
+    const hint = `${down ? 'Замедление' : 'Баф'} SPD ${pct} · ещё ${duration(left)}${aura}`;
     const mark = left ? effectIcon(down ? 'spd-down' : 'spd-up',hint) : '';
-    if (compact) return `<small class="table-buff${down ? ' slowed' : ''}">${mark}${duration(left)}</small>`;
+    if (compact) return `<small class="table-buff${down ? ' slowed' : ''}">${mark}${duration(left)}</small>${note}`;
     const turns = left ? ` (${pct}) · ещё ${duration(left)}` : '';
-    const passive = stacks ? ` · бафов ${stacks}` : '';
-    return `<small class="active-buff${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${passive}</small>`;
+    const passive = detail ? ' · ' + detail : stacks ? ` · бафов ${stacks}` : '';
+    return `<small class="active-buff${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${aura}${passive}</small>`;
+  }
+
+  function togglePassive(unit) {
+    if (unit.passiveOff) delete unit.passiveOff;
+    else unit.passiveOff = true;
+  }
+
+  function passiveControls(unit,team) {
+    const passive = SwPassives.definition(unit);
+    const hammer = unit.monsterId === SwPassives.MIRIAM ? `<label>S2 Мириам
+      <select data-field="hammer">
+        <option value="0">Не применять</option>
+        <option value="2">Обычный · 2 хода</option>
+        <option value="3">GREAT · 3 хода</option>
+      </select></label>` : '';
+    const check = (key,title) => `<label><input type="checkbox" data-field="${key}" ${unit[key] ? 'checked' : ''}>${title}</label>`;
+    const runes = team.units.some(u => u.monsterId === SwPassives.ELSHARION) ? `<fieldset>
+      <legend>Стартовые бафы для Эльцариона</legend>
+      ${check('will','Will · себе на 1 ход')}
+      ${check('runeShield','Shield · команде на 3 хода')}
+      <small>Один щит от рун на каждого. Повторные комплекты не добавляют бафов.</small>
+    </fieldset>` : '';
+    if (!passive && !runes) return '';
+    return `<div class="passive-controls">
+      ${passive ? '<p class="passive-hint"></p>' : ''}
+      ${hammer}${runes}</div>`;
   }
 
   function setExpanded(row, unit, open) {
     if (open) expanded.add(unit);
     else expanded.delete(unit);
-    row.querySelector('.effects-toggle').setAttribute('aria-expanded', String(open));
     row.querySelector('.unit-settings').hidden = !open;
   }
 
@@ -476,14 +567,15 @@
     const context = `${side ? 'соперник' : 'команда'}, №${slot + 1}`;
     const localName = SwCatalog.savedForm(u.monsterId)?.nameRu;
     const fullName = escape(localName && localName !== u.name ? u.name + ' · ' + localName : u.name);
-    const panelId = `effects-${side}-${slot}`;
     const open = expanded.has(u);
     return `<div class="unit columns" data-slot="${slot}">
       <div class="unit-identity">
-        <button class="unit-name" data-action="pick" aria-haspopup="dialog"
-          aria-label="Заменить монстра, ${fullName}, ${context}" title="${fullName} · Выбрать монстра">
+        <span class="rank">${slot+1}</span>
+        <button class="unit-name" data-action="edit" aria-haspopup="dialog"
+          aria-label="Руны и эффекты, ${fullName}, ${context}" title="${fullName} · Руны и эффекты">
           ${emblem({ ...u, side, slot })}
-          <span class="identity"><span class="name-line"><span class="unit-title">${escape(u.name)}</span>${icon('chevron')}</span>
+          <span class="identity"><span class="name-line"><span class="unit-title">${escape(u.name)}</span></span>
+            <small class="mobile-speed"></small>
             <small class="effect-summary"></small></span>
         </button>
         ${skillButtons(u)}
@@ -492,18 +584,26 @@
       <label class="switch"><input type="checkbox" data-field="swift" aria-label="Swift, ${context}" aria-description="${hints.swift[1]}" ${u.swift ? 'checked' : ''}>
         <span><img src="swift.png" width="23" height="23" alt=""></span><small>Swift</small></label>
       <button class="speed" data-action="details" aria-label="Расчёт SPD, ${context}">—</button>
-      <button class="effects-toggle" data-action="effects" aria-controls="${panelId}" aria-expanded="${open}"
-        aria-label="Эффекты, лидер и база, ${fullName}, ${context}">Эффекты ${icon('chevron')}</button>
-      <button class="more" data-action="details" title="Расчёт, порядок и удаление" aria-label="Настроить, ${context}">${icon('more')}</button>
-      <div class="unit-settings" id="${panelId}" ${open ? '' : 'hidden'}>
+      <button class="effects-toggle more" data-action="edit" aria-haspopup="dialog"
+        aria-label="Настроить, ${fullName}, ${context}">${icon('sliders')}${icon('right')}</button>
+      <div class="unit-settings" ${open ? '' : 'hidden'}>
         ${buffControls(u,context)}
         <div class="unit-bonuses">
+          ${SwBattle.allySkillsFor(u.monsterId).filter(s => s.boostLevels).map(s =>
+            `<label hidden>Прокачка S${s.slot}
+              <select data-boost-level="${s.skillId}" aria-label="Прокачка S${s.slot}, ${context}">
+                ${s.boostLevels.map((value, i, levels) =>
+                  `<option value="${value}">${i === 0 ? 'Без прокачки' : i === levels.length - 1 ? 'Макс.' : 'Улучшение ' + i} · ${signedPercent(value)}</option>`).join('')}
+              </select>
+            </label>`).join('')}
           ${unitLeaderSelect(u,context)}
           <label title="Снижает SPD соперника после первого хода этого монстра">
             Замедление −${SPD_DOWN}%
             <select data-field="slowTurns" aria-label="Замедление SPD, ${context}">${durationOptions(u.slowTurns)}</select>
           </label>
           ${chillingControls(u,context)}
+          ${u.extraTurn || SwBattle.allySkillsFor(u.monsterId).some(s => s.effects.extraTurn)
+            ? `<label><input type="checkbox" data-field="extraTurn" ${u.extraTurn ? 'checked' : ''}>Доп. ход на том же тике</label>` : ''}
         </div>
       </div>
     </div>`;
@@ -521,17 +621,21 @@
         (side ? 'Соперник' : 'Моя команда');
       return `<section class="team card side-${side}" data-side="${side}">
         <div class="team-top">
-          <h2>${icon(side ? 'shield' : 'sword')}${title}</h2>
+          <h2>${icon(side ? 'shield' : 'team')}${title}</h2>
           <div class="bonuses">${leaderSelect(team.lead, title)}</div>
         </div>
         ${team.units.length ? `<div class="column-titles columns">
-          <span>Монстр</span><span class="green">+SPD${info('plus')}</span><span class="swift-label">Swift${info('swift')}</span>
+          <span>Монстр</span><span class="rune-label">+SPD с рун${info('plus')}</span><span class="swift-label">Swift${info('swift')}</span>
           <span title="Скорость в бою">В бою</span>
         </div>` : ''}
         ${team.units.map((unit,slot) => row(unit,side,slot)).join('')}
-        ${team.units.length < MAX_UNITS ? `<button data-action="add" class="add">${icon('plus')}Добавить монстра</button>` : ''}
+        <div class="team-foot">
+          ${team.units.length < MAX_UNITS ? `<button data-action="add" class="add">${icon('plus')}Добавить<span> монстра</span></button>` : ''}
+          ${side && team.units.length < MAX_UNITS ? `<button data-action="threat">${icon('speed')}<span>Враг по скорости</span></button>` : ''}
+        </div>
       </section>`;
     }).join('');
+    $('.side-0 .team-foot').append(tuneButton);
   }
 
   function readNumber(key, text) {
@@ -545,7 +649,7 @@
     return Number(v);
   }
 
-  function calculate(resetView = false) {
+  function calculate(resetView = false, inputField = null) {
     run = null;
     const empty = !config.teams.some(team => team.units.length);
     let issue = '';
@@ -574,6 +678,8 @@
       for (const row of section.querySelectorAll('.unit')) {
         const slot = +row.dataset.slot;
         const u = team.units[slot];
+        const extra = row.querySelector('[data-field=extraTurn]');
+        if (extra) extra.checked = !!u.extraTurn;
         row.querySelector('.switch').title = `Swift · ${u.swift ? 'включён' : 'выключен'} · +25% базовой SPD. Нажми, чтобы ${u.swift ? 'отключить' : 'включить'}.`;
         const buffSelect = row.querySelector('[data-field=buffTurns]');
         buffSelect.disabled = !!source && u !== source;
@@ -590,6 +696,7 @@
         updateEffectSummary(row, u, side, slot);
         if (row.querySelector('.unit-settings [aria-invalid]')) setExpanded(row, u, true);
         const output = row.querySelector('.speed');
+        row.querySelector('.mobile-speed').textContent = '';
         const preview = row.querySelector('.preview output');
         const passive = row.querySelector('.passive-start');
         if (passive) passive.textContent = '';
@@ -600,13 +707,6 @@
         if (section.querySelector('.bonuses [aria-invalid]') || row.querySelector('[aria-invalid]')) continue;
         try {
           const { speed, raw } = speedParts(u,team);
-          if (source && targets(source.buffTarget, side, slot)) {
-            const buff = speedBuff(speed, u.artifact);
-            preview.textContent = fmt(buff.buffedSpeed);
-            preview.title = `${speed} SPD + ${buff.buffPercent}% при активном бафе`;
-          } else {
-            preview.title = 'В команде никто не даёт этому монстру баф SPD';
-          }
           output.textContent = speed;
           output.title = `До округления ${fmt(raw)}. Открыть расчёт`;
         } catch (e) {
@@ -616,19 +716,25 @@
       }
     }
     $('#error').hidden = !issue;
+    $('#dock').hidden = !!issue || empty;
+    $('.team-actions [data-action="save"]').disabled = !!issue || empty || session.practice;
+    document.querySelectorAll('.conflict').forEach(el => el.classList.remove('conflict'));
     $('#empty').hidden = !empty || !!issue;
     $('#output').hidden = empty || !!issue;
     if (issue || empty) {
-      $('#summary').textContent = issue ? 'Проверь поля' : '';
       $('#error').textContent = issue;
-      if (!issue) session.save(config);
+      if (!issue) remember(inputField);
       guide.update(issue);
       return;
     }
     run = simulate(config);
-    renderChilling();
-    insight = opening(config, run);
-    session.save(config);
+    renderSpeeds();
+    for (const row of document.querySelectorAll('#teams .unit')) {
+      const swift = row.querySelector('[data-field=swift]').checked;
+      row.querySelector('.mobile-speed').textContent = row.querySelector('.speed').textContent + ' SPD' + (swift ? ' · Swift' : '');
+    }
+    insight = SwWorkspace.inspect(config, run);
+    remember(inputField);
     if (resetView) selectedTurn = selectedTick = null;
     if (selectedTick !== null) selectedTick = Math.min(selectedTick, run.frames.length - 1);
     // A skill can land on a tick where nobody gets a turn.
@@ -640,63 +746,97 @@
     guide.update();
   }
 
-  function renderChilling() {
+  function renderSpeeds() {
     run.units.forEach((unit, i) => {
-      if (!unit.passive) return;
-      const row = $(`[data-side="${unit.side}"] [data-slot="${unit.slot}"]`);
-      const { initial, bonus } = unit.passive;
-      const start = frameSpeed(unit, run.frames[0], i);
-      row.querySelector('.speed').textContent = start;
-      row.querySelector('.speed').title = 'Стартовая скорость с учётом пассивки Chilling';
-      row.querySelector('.passive-start').textContent = `+${fmt(initial * bonus)} SPD`;
+      const row = $(`.team[data-side="${unit.side}"] [data-slot="${unit.slot}"]`);
+      const start = frameSpeed(unit,run.frames[0],i);
+      const speed = row.querySelector('.speed');
+      if (unit.passive || unit.elsharion || unit.flatPassive) {
+        speed.textContent = start;
+        speed.title = `Стартовая скорость с пассивкой · ${start} SPD. Открыть расчёт`;
+        if (unit.passive) row.querySelector('.passive-start').textContent = `+${fmt(unit.passive.initial * unit.passive.bonus)} SPD`;
+      }
       const active = run.frames.find(f => f.remaining[i]);
       const preview = row.querySelector('.preview output');
       preview.textContent = active ? fmt(frameSpeed(unit, active, i)) : '—';
-      preview.title = active ? `Скорость на тике ${active.tick} с учётом пассивки` : 'Баф SPD не сработал за 16 ходов';
+      preview.title = active ? `На тике ${active.tick} с бафом +${unit.buffPercent}%${unit.miriam ? ' с учётом Мириам' : ''}` : 'Нет активного бафа SPD';
     });
   }
 
+  const recipientNames = new Map([['Лушен','Лушену'],['Ечжи','Ечжи'],['Эльцарион','Эльцариону']]);
   function renderAdvice() {
-    const box = $('#advice');
-    const { status, enemy, ally, increase, tieIncrease, position } = insight;
-    box.className = status;
+    const { status, enemy, ally, increase, tieIncrease, position, gap } = insight;
+    const soloSide = config.teams[0].units.length ? 1 : 0;
     const text = {
-      clear: ['check', 'Команда ходит без перехвата', 'Все союзники успевают сходить до первого хода соперника.'],
+      clear: ['check', 'Порядок сохранён', 'Все союзники успевают до соперника.'],
+      allyTie: ['warn', 'Порядок зависит от приоритета', 'Шкалы союзников равны. Первым ходит тот, кто выше в списке.'],
       tie: ['warn', 'Без вклина благодаря приоритету', 'При равных шкалах в расчёте первой ходит верхняя команда.'],
-      solo: ['info', 'Одна сторона', 'Добавь соперника, чтобы проверить, сможет ли он вклиниться.'],
+      solo: ['info', 'Одна сторона', soloSide ? 'Добавь соперника для проверки вклина.' : 'Добавь монстра в свою команду.'],
       unknown: ['info', 'Соперник ещё не ходил', 'Показаны первые 16 ходов.'],
     };
-    if (status !== 'cut') {
-      $('#summary').textContent = status === 'clear' ? 'Без перехвата' : status === 'tie' ? 'По приоритету' : 'Тик ' + run.turns[0].tick;
-      const [glyph, title, note] = text[status];
-      box.innerHTML = `${icon(glyph)}<div><b>${title}</b><p>${note}</p></div>`;
-      return;
+    let [glyph,title,note] = text[status] || ['warn'];
+    let action = 'save', cta = icon('save') + 'Сохранить пачку';
+    if (status === 'solo') {
+      action = 'add-other';
+      cta = icon('plus') + (soloSide ? 'Добавить соперника' : 'Добавить союзника');
     }
-    const a = run.units[ally], b = run.units[enemy.actor];
-    $('#summary').textContent = increase ? label(a) + ' +' + increase + ' SPD' : 'Тик ' + enemy.tick;
-    const title = position ? `${actorName(b)} вклинивается на ${enemy.tick}-м тике`
-      : `${actorName(b)} забирает первый ход`;
-    const tieNote = tieIncrease ? ` При +${tieIncrease} SPD шкалы равны, ход решает приоритет.` : '';
-    const reason = increase ? `${name(a)} нужно ещё <strong>${increase} SPD</strong> для обгона.${tieNote}`
-      : 'Не удалось подобрать прибавку к SPD с сохранением предыдущих ходов.';
-    box.innerHTML = `${icon('warn')}<div><b>${title}</b><p>${reason}</p></div>
-      ${increase ? `<button data-action="apply" title="Изменить +SPD у ${name(a)} с ${a.plus} на ${a.plus + increase}">Добавить +${increase}</button>` : ''}`;
+    if (status === 'cut' || status === 'order') {
+      const a = run.units[ally], b = run.units[enemy.actor];
+      title = status === 'order' ? `${actorName(b)} ходит раньше плана` :
+        `${actorName(b)} ${position ? 'вклинивается' : 'забирает первый ход'}`;
+      const diff = Number((gap/1000).toFixed(2));
+      note = `Тик ${enemy.tick} · ${name(a)} отстаёт на ${diff ? fmt(diff) : 'менее 0,01'} п. п.`;
+      if (tieIncrease) note += ` При +${tieIncrease} SPD решает приоритет.`;
+      const row = $(`.team[data-side="0"] [data-slot="${a.slot}"]`);
+      row.classList.add('conflict');
+      action = increase ? 'apply' : 'tune';
+      const recipient = recipientNames.get(memberLabel(a.side,a.slot));
+      cta = increase ? icon('plus') + (recipient ? `Добавить ${recipient} ${increase} SPD` :
+        `${name(a)} · добавить ${increase} SPD`) : icon('speed') + 'Подобрать SPD';
+      if (!increase) note += ' Проверь порядок строк и скорость первого монстра.';
+    }
+    if (action === 'save' && session.practice) {
+      action = 'retry';
+      cta = icon('reset') + 'Начать заново';
+    }
+    const report = `<div class="report ${status}">${icon(glyph)}<div><b>${title}</b><p>${note}</p></div></div>`;
+    const button = `<button class="btn ${action === 'apply' ? 'primary' : ''}" data-action="${action}">${cta}</button>`;
+    $('#advice').innerHTML = report + button;
+    $('#dock').innerHTML = `<div>${report}<a href="#results">Ходы ${icon('right')}</a></div>${button}`;
   }
 
-  function renderOrder(tick) {
-    page = Math.floor(run.turns.findIndex(f => f.tick >= tick) / pageSize);
+  // The results panel changes width when it moves below the teams.
+  // Repaginate the current frame without repeating the simulation or losing extra turns.
+  const turns = $('#turns');
+  new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (!width || !run) return;
+    const size = Math.max(3, Math.min(8, Math.floor(width / 112)));
+    if (size === pageSize) return;
+    pageSize = size;
+    const focused = turns.contains(document.activeElement);
+    renderOrder(run.turns[selectedTurn] ?? run.frames[+$('#scrub').value]);
+    if (focused) turns.querySelector('[aria-pressed=true]')?.focus({ preventScroll:true });
+  }).observe(turns);
+
+  function renderOrder(current) {
+    const index = current.actor === -1 ? run.turns.findIndex(f => f.tick >= current.tick) : run.turns.indexOf(current);
+    page = Math.floor(Math.max(0,index) / pageSize);
     const start = page * pageSize;
-    $('#page').textContent = `${start + 1}–${start + pageSize} из ${run.turns.length}`;
+    const end = Math.min(start + pageSize, run.turns.length);
+    const range = start + 1 === end ? end : `${start + 1}–${end}`;
+    $('#page').textContent = `${range} из ${run.turns.length}`;
     $('[data-action="back"]').disabled = !page;
-    $('[data-action="forward"]').disabled = start + pageSize >= run.turns.length;
-    $('#turns').innerHTML = run.turns.slice(start,start + pageSize).map((f,i) => {
+    $('[data-action="forward"]').disabled = end === run.turns.length;
+    turns.style.setProperty('--count', end - start);
+    turns.innerHTML = run.turns.slice(start,end).map((f,i) => {
       const u = run.units[f.actor];
       const effects = skillEffects(u,f);
       const cast = effects.map(e => ' · ' + escape(e.hint)).join('');
-      const hint = `${i + start + 1}. ${name(u)} · ${u.side ? 'соперник' : 'союзник'} · тик ${f.tick}${cast}`;
+      const hint = `${i + start + 1}. ${name(u)} · ${u.side ? 'соперник' : 'союзник'} · тик ${f.tick}${f.extra ? ' · дополнительный ход' : ''}${cast}`;
       return `<button class="turn side-${u.side}" title="${hint}" aria-label="${hint}" data-turn="${i+start}"
-        aria-pressed="${tick === f.tick}">${emblem(u)}<b>${name(u)}</b>
-        <span>Тик ${f.tick}<span class="turn-effects">${effects.map(e => e.mark).join('')}</span></span></button>`;
+        aria-pressed="${current === f}">${emblem(u)}<b>${name(u)}</b>
+        <span>${f.extra ? '↻ ' : ''}Тик ${f.tick}<span class="turn-effects">${effects.map(e => e.mark).join('')}</span></span></button>`;
     }).join('');
   }
 
@@ -715,25 +855,25 @@
   }
 
   function display(tick) {
-    const f = run.frames[tick];
+    const f = run.turns[selectedTurn] ?? run.frames[tick];
     const last = run.frames.length - 1;
-    const scale = Math.max(150_000, Math.ceil(Math.max(...f.bars) / 25000) * 25000);
+    const scale = Math.max(120_000, Math.ceil(Math.max(...f.bars) / 10000) * 10000);
     const scrub = $('#scrub');
     scrub.max = last;
     scrub.value = tick;
     scrub.style.setProperty('--pos', 100 * tick / last + '%');
-    $('#tick').textContent = `Тик ${tick}`;
+    $('#tick').textContent = `${f.extra ? '↻ ' : ''}Тик ${tick}`;
     $('[data-action="prev"]').disabled = !tick;
     $('[data-action="next"]').disabled = tick === last;
-    renderOrder(tick);
+    renderOrder(f);
     $('#bars').style.setProperty('--threshold', 100 * FULL / scale + '%');
     $('#bars').innerHTML = `<div class="axis"><span>100%</span></div>` +
       run.units.map((u,i) => `<div class="bar side-${u.side} ${i === f.actor ? 'moving' : ''}">
         <div class="bar-label" title="${name(u)} · ${fmt(frameSpeed(u, f, i))} SPD">
-          ${i === f.actor ? icon('play') : '<i></i>'}<span>${name(u)}</span></div>
+          ${emblem(u)}<span>${name(u)}</span>${i === f.actor ? '<small>Ходит</small>' : ''}</div>
         <div class="track"><div style="width:${100*f.bars[i]/scale}%"></div></div>
         <strong>${percent(f.bars[i])}</strong>
-        ${atbBreakdown(f, i)}
+
         ${activeSpeed(f,i)}
       </div>`).join('');
 
@@ -744,13 +884,19 @@
       const reason = f.tie ? 'При равных шкалах решает приоритет.' : 'Шкалы показаны перед ходом.';
       const buff = f.cast ? ` Баф SPD → ${escape(targetLabel(u.buffTarget, u))} · ${duration(f.cast)}.` : '';
       const slow = f.slowCast ? ` Замедление −${SPD_DOWN}% → ${escape(targetLabel(u.slowTarget, u, 'Всем врагам'))} · ${duration(f.slowCast)}.` : '';
-      caption = `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}${slow}`;
+      caption = f.extra
+        ? `<b>Дополнительный ход ${actorName(u)}.</b> Тот же тик, без прироста ATB и повторного применения навыка.`
+        : `<b>Ходит ${actorName(u)}.</b> ${reason}${effect}${buff}${slow}`;
     }
+    if (f.hammer) caption += f.hammer === 3 ? ' S2 Мириам · GREAT, ATK, DEF и щит на 3 хода.' : ' S2 Мириам · ATK и DEF на 2 хода.';
     if (f.appliedATB) {
       const source = run.units[f.appliedATB.source];
       caption = `<b>${atbLabel(source)}.</b> ${caption}`;
     }
-    $('#caption').innerHTML = caption;
+    $('#caption').innerHTML = caption + run.units.map((unit,i) => {
+      const detail = atbBreakdown(f,i);
+      return detail ? `<br>${name(unit)} · ${detail}` : '';
+    }).join('');
   }
 
   function followTick(tick) {
@@ -767,9 +913,183 @@
   function modal(title, content, wide = false) {
     dialog.classList.toggle('wide', wide);
     $('#dialog-title').textContent = title;
+    hideHint();
     $('#content').innerHTML = content;
     if (!dialog.open) dialog.showModal();
     $('#content').scrollTop = 0;
+  }
+
+  // The dialog edits a private copy. Esc and the close button never
+  // mutate the live battle, its undo stack, or the user's saved packs.
+  function editUnit(side, slot) {
+    selectedUnit = { side, slot };
+    const draft = structuredClone(config);
+    const team = draft.teams[side], unit = team.units[slot];
+    const original = config.teams[side].units[slot];
+    const source = SwBattle.buffSource(team);
+    const locked = source && source !== unit;
+    const hint = locked ? `Баф SPD уже даёт ${source.name}.` : '';
+    const template = document.createElement('template');
+    template.innerHTML = row(unit, side, slot);
+    const part = selector => template.content.querySelector(selector).outerHTML;
+    modal('Руны и эффекты', `<div id="draft" class="side-${side}">
+      <div class="person">${emblem(unit)}<b>${escape(unit.name)}</b><button data-action="replace">Заменить</button></div>
+      <p>Введи зелёную прибавку из игры вместе со Swift.</p>
+      <div class="edit-line">+SPD с рун ${part('.spd-stepper')}</div>
+      <div class="edit-line">Swift ${part('.switch')}</div>
+      ${skillButtons(unit)}
+      <div class="skill-hint"></div>
+      ${passiveControls(unit,team)}
+      ${part('.unit-settings')}
+      <p role="alert"></p>
+      <div class="commit-line"><button class="btn primary" data-commit>Применить</button></div>
+      <h3>Порядок в команде</h3>
+      <div class="actions">
+        <button data-action="up" ${slot ? '' : 'disabled'}>${icon('up')}Выше</button>
+        <button data-action="down" ${slot===team.units.length-1 ? 'disabled' : ''}>${icon('down')}Ниже</button>
+        <button class="remove" data-action="remove">${icon('remove')}Удалить</button>
+      </div>
+      <button class="btn" data-action="formula">${icon('calc')}Расчёт боевой SPD</button>
+    </div>`);
+    const root = $('#draft');
+    const field = key => root.querySelector(`[data-field="${key}"]`);
+    root.querySelector('.unit-settings').hidden = false;
+    field('buffTurns').disabled = !!locked;
+    field('buffTurns').setAttribute('aria-description', hint || hints.buffTurns[1]);
+    let pending = null;
+    function refresh() {
+      updateSpeedButtons(root,unit);
+      updateSkills(root,unit,side,slot,hint);
+      if (field('hammer')) field('hammer').value = String(unit.hammer || 0);
+      const passiveHint = root.querySelector('.passive-hint');
+      if (passiveHint) {
+        passiveHint.textContent = (unit.passiveOff ? 'Пассивка выключена. ' : 'Пассивка включена. ') + SwPassives.definition(unit).hint;
+      }
+      const active = root.querySelector('[data-skill][aria-pressed=true]');
+      root.querySelector('.skill-hint').textContent = pending ? 'Выбери цель навыка' :
+        (active?.getAttribute('aria-description').split('. Нажми')[0] || hint);
+      const targetsBox = root.querySelector('.effect-targets');
+      function target(key, title, single = false) {
+        const foe = !single && enemyTarget(unit,key);
+        const recipients = foe ? 1 - side : side;
+        const options = draft.teams[recipients].units.map((u,i) =>
+          `<option value="${i}" ${!single && unit[key]?.slot === i ? 'selected' : ''}>${u===unit ? 'Себе' : escape(memberLabel(recipients,i))}</option>`);
+        const first = single ? 'Выбери цель' : foe ? 'Все враги' : 'Вся команда';
+        return `<label>${title}<select data-recipient-field="${key}"><option value="-1">${first}</option>${options.join('')}</select></label>`;
+      }
+      const html = pending ? target('skill','Цель навыка',true) :
+        (unit.boost ? target('boostTarget',unit.boost < 0 ? 'Цель среза' : 'Цель залива') : '') +
+        (unit.buffTurns ? target('buffTarget','Цель бафа') : '') +
+        (unit.slowTurns ? target('slowTarget','Цель замедления') : '');
+      if (targetsBox.rendered !== html) {
+        targetsBox.innerHTML = html;
+        targetsBox.rendered = html;
+      }
+      let warning = '';
+      const preview = root.querySelector('.preview output');
+      preview.textContent = '—';
+      try {
+        const result = simulate(draft);
+        const index = result.units.findIndex(u => u.side === side && u.slot === slot);
+        const frame = result.frames.find(f => f.remaining[index]);
+        if (frame) preview.textContent = fmt(frameSpeed(result.units[index],frame,index));
+      } catch (error) { warning = error.message; }
+      preview.closest('.preview').hidden = preview.textContent === '—';
+      root.querySelector('[role=alert]').textContent = warning;
+      root.querySelector('[data-commit]').disabled = !!warning || !!pending;
+    }
+    function syncSkill() {
+      field('boost').value = fmt(unit.boost);
+      field('buffTurns').value = unit.buffTurns || 'off';
+      field('slowTurns').value = unit.slowTurns || 'off';
+      if (field('extraTurn')) field('extraTurn').checked = !!unit.extraTurn;
+      pending = null;
+      refresh();
+    }
+    root.addEventListener('input', event => {
+      const input = event.target;
+      const key = input.dataset.field, dest = input.dataset.recipientField;
+      if (key === 'hammer') {
+        if (+input.value) {
+          SwBattle.applySkill(draft,{side,slot},15607);
+          unit.hammer = +input.value;
+        } else delete unit.hammer;
+        return syncSkill();
+      }
+      if (key === 'will' || key === 'runeShield') {
+        if (input.checked) unit[key] = true;
+        else delete unit[key];
+        return refresh();
+      }
+      if (['boost','slowTurns','buffTurns'].includes(key) && Number(input.value.replace(',','.'))) delete unit.hammer;
+      if (dest === 'skill') {
+        if (+input.value < 0) return;
+        SwBattle.applySkill(draft, { side,slot }, pending.skillId, { side,slot:+input.value });
+        return syncSkill();
+      }
+      if (dest) {
+        if (+input.value < 0) delete unit[dest];
+        else unit[dest] = { side:enemyTarget(unit,dest) ? 1-side : side, slot:+input.value };
+      } else if (input.dataset.boostLevel) {
+        field('boost').value = fmt(+input.value);
+        unit.boost = +input.value;
+      } else if (key === 'swift') unit.swift = input.checked;
+      else if (key === 'extraTurn') {
+        if (input.checked) unit.extraTurn = 1;
+        else delete unit.extraTurn;
+      } else if (key === 'leadOverride') {
+        if (input.value === 'team') delete unit[key];
+        else unit[key] = +input.value;
+      } else if (key === 'chilling') unit[key] = input.value;
+      else if (key === 'buffTurns') SwBattle.setBuffTurns(team,unit,+input.value || 0);
+      else if (key === 'slowTurns') {
+        unit[key] = +input.value || 0;
+        if (!unit[key]) delete unit.slowTarget;
+      } else if (key) {
+        try {
+          unit[key] = readNumber(key,input.value);
+          input.removeAttribute('aria-invalid');
+        } catch { unit[key] = input.value; input.setAttribute('aria-invalid','true'); }
+        if (key === 'boost' && (!unit.boost || unit.boostTarget?.side !== (unit.boost < 0 ? 1-side : side))) delete unit.boostTarget;
+      }
+      refresh();
+    });
+    root.addEventListener('click', event => {
+      const btn = event.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.action === 'passive') {
+        event.stopPropagation();
+        togglePassive(unit);
+        return refresh();
+      }
+      if (btn.dataset.step) {
+        event.stopPropagation();
+        field('plus').value = unit.plus + Number(btn.dataset.step);
+        field('plus').dispatchEvent(new Event('input',{bubbles:true}));
+      } else if (btn.dataset.skill) {
+        event.stopPropagation();
+        if (btn.getAttribute('aria-disabled') === 'true') return;
+        const skill = SwBattle.allySkillsFor(unit.monsterId).find(s => s.skillId === +btn.dataset.skill);
+        if (skill === pending) { pending = null; return refresh(); }
+        if (SwBattle.matchesSkill(unit,{side,slot},skill)) SwBattle.clearSkill(unit);
+        else if (needsAlly(skill)) {
+          pending = skill;
+          refresh();
+          root.querySelector('[data-recipient-field]').focus();
+          return;
+        } else SwBattle.applySkill(draft,{side,slot},skill.skillId);
+        syncSkill();
+      } else if (btn.hasAttribute('data-commit')) {
+        const live = $(`.team[data-side="${side}"] [data-slot="${slot}"]`);
+        if (unit.plus !== original.plus || unit.swift !== original.swift) guide.detach(live.querySelector('[data-field=plus]'));
+        for (const key of Object.keys(original)) if (!(key in unit)) delete original[key];
+        Object.assign(original,unit);
+        dialog.close();
+        render();
+        $(`.team[data-side="${side}"] [data-slot="${slot}"] .unit-name`).focus({preventScroll:true});
+      }
+    });
+    refresh();
   }
 
   function details(side, slot) {
@@ -792,6 +1112,9 @@
           ${u.swift ? `<p>Swift в +SPD даёт ${u.displayedSwift}. Без сета остаётся ${u.plus} − ${u.displayedSwift} = ${u.flat}.</p>` : ''}
           <p>Бонус к базе — ${fmt(lead)}% от лидера, ${fmt(team.tower)}% от тотема${u.swift ? ', 25% от Swift' : ''}.</p>
           <b>${u.base} × (1 + ${bonuses}%) + ${u.flat} = ${fmt(u.raw)} → ${u.speed} SPD</b>
+          ${u.elsharion ? `<p>Эльцарион · стартовых бафов команды — ${run.frames[0].stacks[i]}. Бонус пересчитывается перед каждым тиком, максимум +100 SPD.</p>` : ''}
+          ${u.flatPassive || u.elsharion ? `<b>${u.speed} + ${start-u.speed} от пассивки = ${start} SPD на старте</b>` : ''}
+          ${u.miriam ? `<p>Мириам даёт +10 п. п. к бафу скорости после учёта артефактов. Без бафа скорость не меняется.</p>` : ''}
           ${u.passive ? `<p>Старт с пассивкой Chilling. Оценка по ${fmt(u.passive.bonus)} SPD за баф.</p>
             <b>⌈${fmt(u.raw)} + ${u.passive.initial} × ${fmt(u.passive.bonus)}⌉ = ${u.passive.speeds[u.passive.initial]} SPD</b>
             ${active ? `<p>На тике ${active.tick} под бафом SPD учтено эффектов — ${active.stacks[i]}.</p>` : ''}` : ''}
@@ -808,7 +1131,7 @@
           <div><dt>Первый тик с ATB ≥ 100%</dt><dd>${tick(u.readyAt)}</dd></div>
           <div><dt>Первый ход на тике</dt><dd>${tick(u.actedAt)}</dd></div>
         </dl>
-        ${next ? `<p>Для заполнения шкалы на тик раньше без эффектов нужно ${next} SPD в бою, ещё <b>${next-u.speed} SPD</b>.</p>` : ''}
+        ${next ? `<p>Для заполнения шкалы на тик раньше без эффектов нужно ${next} SPD в бою, ещё <b>${next-(u.passive ? u.speed : start)} SPD</b>.</p>` : ''}
         ${u.actedAt === null ? '<p>Прочерк означает, что событие не произошло за 16 ходов.</p>' : ''}`;
     }
     modal(unit.name.trim() || 'Монстр', summary + `
@@ -854,18 +1177,20 @@
         return `${e.mark}${escape(e.who)} · <span>${duration(turns)}</span>`;
       }).join('<br>');
     }
-    const rows = batch.map(f => `<tr ${current === f.tick ? 'class="marked"' : ''}>
-      <th><button data-frame="${f.tick}">${f.tick}</button></th>
+    const extras = new Map(run.turns.filter(t => t.extra).map(t => [t.tick, t]));
+    const selected = run.turns[selectedTurn] ?? run.frames[current];
+    const rows = batch.flatMap(f => extras.has(f.tick) ? [f, extras.get(f.tick)] : [f]).map(f => `<tr ${selected === f ? 'class="marked"' : ''}>
+      <th><button data-frame="${f.tick}" ${f.extra ? `data-extra="${run.turns.indexOf(f)}"` : ''}>${f.tick}${f.extra ? ' ↻' : ''}</button></th>
       ${f.bars.map((value,i) => `<td class="${i === f.actor ? 'winner side-' + run.units[i].side : ''}">${percent(value)}
         ${activeSpeed(f,i,true)}</td>`).join('')}
-      <td>${f.actor === -1 ? '—' : actorName(run.units[f.actor]) + (f.tie ? ' *' : '')}</td>
+      <td>${f.actor === -1 ? '—' : actorName(run.units[f.actor]) + (f.extra ? ' · доп. ход' : f.tie ? ' *' : '')}</td>
       <td>${f.appliedATB ? atbSource(f.appliedATB) : '—'}</td>
       <td class="speed-cast">${speedCast(f)}</td></tr>`).join('');
     const nav = run.frames.length > size ? `<div class="actions">
       <button data-batch="${start / size - 1}" ${start === 0 ? 'disabled' : ''}>Назад</button>
       <button data-batch="${start / size + 1}" ${start + size >= run.frames.length ? 'disabled' : ''}>Далее</button>
     </div>` : '';
-    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Бегущий человечек — ускорение, красные стрелки — замедление. Рядом указано, сколько ходов осталось. Эффекты в правом столбце начнут действовать со следующего тика. Звёздочка означает равенство ATB.</p>
+    modal('Таблица по тикам', `<p>Шкалы показаны перед ходом. Бегущий человечек — ускорение, красные стрелки — замедление. Рядом указано, сколько ходов осталось. Значение +SPD под шкалой показывает бонус пассивки до множителя скорости. Звёздочка означает равенство ATB.${extras.size ? ' ↻ — дополнительный ход на том же тике без прироста ATB.' : ''}</p>
       <div class="scroll"><table class="ticks">
       <thead><tr><th>Тик</th>${heads}<th>Ход</th><th>ATB от навыка</th>
       <th>${effectIcon('spd-up','Навык SPD · действует со следующего тика')}</th></tr></thead>
@@ -884,6 +1209,85 @@
     return `<span class="side-${u.side} stat atb-source">${atbLabel(u)}</span>`;
   }
 
+  function options() {
+    modal('Действия с командами', `<div class="menu">
+      <button data-action="save" ${!run || session.practice ? 'disabled' : ''}>${icon('save')}Сохранить пачку</button>
+      <button data-action="guided">${icon('speed')}Пошаговый подбор SPD</button>
+      <button data-action="thresholds">${icon('grid')}Пороги SPD</button>
+      <div class="preset">Выставить всей команде SPD в бою
+        ${[286,239].map(n=>`<button data-speed="${n}" ${config.teams[0].units.length ? '' : 'disabled'}>${n}</button>`).join('')}
+      </div>
+      <button data-action="help">${icon('help')}Справка</button>
+      <button class="remove" data-action="clear">${icon('remove')}Очистить команды</button>
+    </div>`);
+  }
+
+  function hammerNotes(result,strict = false) {
+    const spd = n => n == null ? 'нет подбора' : n + ' SPD';
+    return SwTune.hammerVariants(config,result,strict).map(({slot,great,targets}) =>
+      `<div class="hammer-note"><b>${escape(memberLabel(0,slot))} · ${great ? 'выбран GREAT' : 'выбран обычный S2'}</b>
+      ${targets.map(t => `<p>${escape(memberLabel(0,t.index))} в бою · обычный S2 — ${spd(t.normal)}, GREAT — ${spd(t.great)}.</p>`).join('')}
+      <small>GREAT срабатывает с вероятностью 30%. Вариант меняется в настройках Мириам.</small></div>`
+    ).join('');
+  }
+
+  function tune() {
+    if (guide.active()) return guide.end();
+    if (config.teams[0].units.length < 2 || !config.teams[1].units.length) return guide.toggle();
+    if (!run) return modal('Проверь параметры', `<p>${escape($('#error').textContent)}</p>`);
+    tuneResult = SwTune.tune(config);
+    const { status,rows,slot,ties } = tuneResult;
+    const intro = '<p>Первый монстр остаётся на своей скорости. Для остальных учитывается порядок строк.</p>';
+    const help = `<button class="btn" data-action="guided">Пошаговый подбор SPD</button>`;
+    if (status !== 'ok') {
+      const note = status === 'slower' ?
+        `Первый ход забирает соперник. Для обгона нужно +${tuneResult.plus} SPD с рун у ${escape(memberLabel(0,0))}.` :
+        `Не удаётся поставить ${escape(memberLabel(0,slot))} на нужную позицию. Проверь цели эффектов и порядок команды.`;
+      return modal('Подобрать SPD',`<p>${note}</p>${hammerNotes(tuneResult)}${help}`);
+    }
+    const lines = rows.map((r,i) => `<tr><th>${escape(memberLabel(0,i))}</th>
+      <td>+${config.teams[0].units[i].plus}</td><td class="green">+${r.plus}</td></tr>`).join('');
+    modal('Подобрать SPD',`${intro}<table class="comparison"><thead><tr><th>Монстр</th><th>Сейчас</th><th>Нужно</th></tr></thead><tbody>${lines}</tbody></table>
+      ${hammerNotes(tuneResult)}
+      ${ties.length ? '<p>При равных шкалах порядок зависит от приоритета. В пошаговом подборе можно проверить строгий порядок.</p>' : ''}
+      <button class="btn primary" data-action="confirm-tune">${icon('check')}Применить подбор</button>${help}`);
+  }
+
+  function library() {
+    let names;
+    try { names = SwWorkspace.packs().names; } catch { names = null; }
+    const rows = names?.map((name,i) => `<div class="saved">
+      <button data-action="load-pack" data-index="${i}">${icon('folder')}${escape(name)}</button>
+      <button data-action="forget" data-index="${i}" aria-label="Удалить пачку ${escape(name)}">${icon('remove')}</button>
+      </div>`).join('');
+    modal('Мои пачки',`<div class="menu">
+      ${rows || `<p>${names ? 'Сохранённые на этом устройстве команды появятся здесь.' : 'Локальные сохранения недоступны.'}</p>`}
+      <h3>Примеры</h3>
+      <button data-action="example" data-example="megan">${emblem({monsterId:15911})}Меган и Лушен против Клары</button>
+      <button data-action="example" data-example="siege">${emblem({monsterId:20711})}Осада против Циклид</button>
+      <button data-action="example" data-example="elsharion">${emblem({monsterId:19214})}Эльцарион и Мириам · обычный S2 или GREAT</button></div>`);
+  }
+
+  function savePack() {
+    if (!run || session.practice) return;
+    modal('Сохранить пачку',`<form id="save-form"><label>Название пачки<input required maxlength="70"></label>
+      <p>Пачка сохранится в этом браузере на этом устройстве.</p>
+      <button class="btn primary">Сохранить</button></form>`);
+    const input = $('#save-form input');
+    input.value = run.units.filter(u => u.side === run.units[0].side).map(label).join(' · ').slice(0,70);
+    input.focus();
+    input.select();
+    $('#save-form').onsubmit = event => {
+      event.preventDefault();
+      if (!input.value.trim()) return input.focus();
+      try {
+        SwWorkspace.packs().add(input.value,config);
+        dialog.close();
+        notify('Пачка сохранена');
+      } catch { notify('Не удалось сохранить. Проверь доступ к хранилищу браузера.'); dialog.close(); }
+    };
+  }
+
   function render() {
     renderTeams();
     calculate(true);
@@ -898,6 +1302,10 @@
       const side = +input.closest('.team').dataset.side;
       const slot = +row.dataset.slot;
       const unit = config.teams[side].units[slot];
+      if (['boost','slowTurns','buffTurns'].includes(input.dataset.field) && Number(input.value.replace(',','.'))) delete unit.hammer;
+      if (input.dataset.boostLevel) {
+        row.querySelector('[data-field=boost]').value = fmt(Number(input.value));
+      }
       if (input.dataset.field === 'leadOverride') {
         if (input.value === 'team') delete unit.leadOverride;
         else unit.leadOverride = Number(input.value);
@@ -911,6 +1319,10 @@
         }
       }
       if (input.dataset.field === 'chilling') unit.chilling = input.value;
+      if (input.dataset.field === 'extraTurn') {
+        if (input.checked) unit.extraTurn = 1;
+        else delete unit.extraTurn;
+      }
       if (input.dataset.field === 'buffTurns') {
         SwBattle.setBuffTurns(config.teams[side],unit,input.value === 'off' ? 0 : Number(input.value));
       }
@@ -919,8 +1331,9 @@
         if (!unit.slowTurns) delete unit.slowTarget;
       }
     }
-    calculate();
+    calculate(false, input.type === 'text' ? input : null);
   });
+  $('#teams').addEventListener('focusout', () => history.finish());
   $('#teams').addEventListener('focusin', e => {
     if (e.target.matches('input[type="text"]')) e.target.select();
   });
@@ -935,16 +1348,21 @@
     const button = event.target.closest('button');
     if (!button) return;
     const { action, mode, turn, frame, batch } = button.dataset;
-    if (button.dataset.speed) return setTeamSpeed(Number(button.dataset.speed));
+    if (button.dataset.speed) { dialog.close(); return setTeamSpeed(Number(button.dataset.speed)); }
     if (button.dataset.step) return stepSpeed(button.closest('.unit'), Number(button.dataset.step));
     if (mode) {
       config.mode = mode;
       render();
       return;
     }
-    if (turn !== undefined) return followTurn(+turn);
+    if (turn !== undefined) {
+      followTurn(+turn);
+      $(`[data-turn="${turn}"]`).focus({preventScroll:true});
+      return;
+    }
     if (frame !== undefined) {
       dialog.close();
+      if (button.dataset.extra !== undefined) return followTurn(+button.dataset.extra);
       return followTick(+frame);
     }
     if (batch !== undefined) return table(+batch);
@@ -952,14 +1370,55 @@
     const team = button.closest('.team');
     const side = team ? +team.dataset.side : null;
     switch (action) {
-      case 'effects': {
-        const row = button.closest('.unit');
-        const settings = row.querySelector('.unit-settings');
-        const invalid = settings.querySelector('[aria-invalid]');
-        if (invalid) invalid.focus();
-        else setExpanded(row, config.teams[side].units[row.dataset.slot], settings.hidden);
+      case 'undo': return replaceBattle(history.undo());
+      case 'options': return options();
+      case 'save': return savePack();
+      case 'packs': return library();
+      case 'example': return replaceBattle(SwWorkspace.example(button.dataset.example));
+      case 'forget': {
+        const index = Number(button.dataset.index);
+        modal('Удалить сохранённую пачку?', `<p>Текущий расчёт останется без изменений.</p>
+          <div class="actions"><button data-action="packs">Отмена</button>
+          <button class="remove" data-action="delete-pack" data-index="${index}">Удалить</button></div>`);
         break;
       }
+      case 'load-pack':
+      case 'delete-pack': {
+        try {
+          const store = SwWorkspace.packs();
+          if (action === 'load-pack') return replaceBattle(store.get(+button.dataset.index));
+          store.remove(+button.dataset.index);
+          library();
+        } catch { modal('Пачка недоступна','<p>Не удалось прочитать или изменить сохранение.</p>'); }
+        break;
+      }
+      case 'add-other': {
+        const other = config.teams[0].units.length ? 1 : 0;
+        return pick(other,0);
+      }
+      case 'threat': {
+        const first = config.teams[0].units[0];
+        modal('Враг по скорости', `<p>Добавь соперника с той же базой, +SPD и Swift. Лидерка соперника задаётся отдельно.</p>
+          ${first && run ? `<button class="btn primary" data-action="mirror">Скопировать ${escape(first.name)}</button>` : ''}
+          <button class="btn" data-action="another">Выбрать другого соперника</button>`);
+        break;
+      }
+      case 'mirror':
+        config.teams[1].units.push(SwTune.mirror(config.teams[0].units[0]));
+        dialog.close();
+        return render();
+      case 'another': dialog.close(); return pick(1,config.teams[1].units.length);
+      case 'edit': return editUnit(side,+button.closest('.unit').dataset.slot);
+      case 'formula': return details(selectedUnit.side,selectedUnit.slot);
+      case 'replace': dialog.close(); return pick(selectedUnit.side,selectedUnit.slot);
+      case 'guided':
+        dialog.close();
+        if (guide.active()) guide.end();
+        return guide.toggle();
+      case 'confirm-tune':
+        tuneResult.rows.forEach(({plus},i) => { config.teams[0].units[i].plus = plus; });
+        dialog.close();
+        return render();
       case 'prev': followTick(+$('#scrub').value - 1); break;
       case 'next': followTick(+$('#scrub').value + 1); break;
       case 'back': followTurn((page-1) * pageSize); break;
@@ -970,7 +1429,9 @@
       case 'close': dialog.close(); break;
       case 'help': modal('Как пользоваться калькулятором', $('#help').innerHTML); break;
       case 'add': pick(side, config.teams[side].units.length); break;
-      case 'pick': pick(side, +button.closest('.unit').dataset.slot); break;
+      case 'passive':
+        togglePassive(config.teams[side].units[+button.closest('.unit').dataset.slot]);
+        return calculate(true);
       case 'skill': {
         const slot = +button.closest('.unit').dataset.slot;
         if (button.getAttribute('aria-disabled') === 'true') {
@@ -1003,6 +1464,10 @@
         const u = run.units[insight.ally];
         const target = config.teams[0].units[u.slot];
         const position = insight.position;
+        if (!u.slot && guide.active()) {
+          const linked = $('.team[data-side="1"] [data-field=plus]');
+          if (linked) guide.detach(linked);
+        }
         target.plus += insight.increase;
         render();
         followTurn(position);
@@ -1020,7 +1485,7 @@
         render();
         break;
       }
-      case 'tune': guide.toggle(); break;
+      case 'tune': tune(); break;
       case 'retry':
         if (session.practice) {
           guide.end();
@@ -1044,4 +1509,8 @@
     }
   });
   render();
+  if (location.hash === '#packs') {
+    window.history.replaceState(null, '', location.pathname + location.search);
+    library();
+  }
 })();

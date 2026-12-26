@@ -4,11 +4,13 @@ const SwTune = (() => {
   'use strict';
   const engine = typeof module !== 'undefined' ? require('./engine') : SwTicks;
   const { simulate, frameSpeed, MAX_PLUS } = engine;
+  const { ELSHARION } = typeof module !== 'undefined' ? require('./passives') : SwPassives;
 
   function mirror(u) {
     const { monsterId, name, base, plus, swift, chilling } = u;
     return { monsterId, name, base, plus, swift, boost: 0, buffTurns: 0,
-      ...(chilling ? { chilling } : {}) };
+      ...(chilling ? { chilling } : {}), ...(u.passiveOff ? { passiveOff:true } : {}),
+      ...(u.will ? { will:true } : {}), ...(u.runeShield ? { runeShield:true } : {}) };
   }
 
   function startSpeeds(battle) {
@@ -21,8 +23,8 @@ const SwTune = (() => {
   function teamPlusAtSpeed(battle, target) {
     const team = battle.teams[0];
     if (!team.units.length) return [];
-    const units = team.units.map(({ name, base, swift, leadOverride, monsterId, chilling }) => ({
-      name, base, swift, leadOverride, monsterId, chilling, plus: swift ? Math.ceil(base / 4) : 0,
+    const units = team.units.map(({ name, base, swift, leadOverride, monsterId, chilling, passiveOff, will, runeShield }) => ({
+      name, base, swift, leadOverride, monsterId, chilling, passiveOff, will, runeShield, plus: swift ? Math.ceil(base / 4) : 0,
     }));
     const speeds = startSpeeds({ mode: battle.mode, teams: [{ ...team, units }, { units: [] }] });
     return units.map((unit, i) => {
@@ -61,8 +63,16 @@ const SwTune = (() => {
     // Before its first turn a unit's SPD only changes its own bar.
     // Find the lowest speed that wins this position or moves even earlier,
     // then recheck the prefix: a later unit can force an earlier one up.
+    // Positions refer to normal turns. An immediate extra action consumes
+    // durations in the simulator, but does not occupy another ally's slot.
+    const extras = battle.teams.reduce((n, t) => n + t.units.filter(u => u.extraTurn).length, 0);
+    function sequence(length) {
+      const run = simulate(battle, length + extras);
+      if (extras) run.turns = run.turns.filter(f => !f.extra).slice(0, length);
+      return run;
+    }
     const valid = run => run.turns.every(accepts);
-    let run = simulate(battle, count);
+    let run = sequence(count);
     while (!valid(run)) {
       const i = run.turns.findIndex((frame, slot) => !accepts(frame, slot));
       if (!i || allies[i].plus >= ceilings[i]) {
@@ -72,13 +82,13 @@ const SwTune = (() => {
       while (lo < hi) {
         const mid = Math.floor((lo + hi) / 2);
         allies[i].plus = mid;
-        const turns = simulate(battle, i + 1).turns;
+        const turns = sequence(i + 1).turns;
         const early = turns.some((f, index) => index < i && f.actor === i);
         if (early || accepts(turns[i], i)) hi = mid;
         else lo = mid + 1;
       }
       allies[i].plus = lo;
-      run = simulate(battle, count);
+      run = sequence(count);
     }
 
     // Empty ticks between moves can change the time spent under buffs.
@@ -90,7 +100,7 @@ const SwTune = (() => {
         const u = allies[i];
         while (u.plus > floors[i]) {
           u.plus--;
-          const lower = simulate(battle, count);
+          const lower = sequence(count);
           if (!valid(lower)) { u.plus++; break; }
           run = lower;
           changed = true;
@@ -106,6 +116,27 @@ const SwTune = (() => {
     })) };
   }
 
-  return { mirror, startSpeeds, teamPlusAtSpeed, tune };
+  // Compare one Miriam at a time. Only the user's chosen cast is applied.
+  function hammerVariants(input, selected, strict = false) {
+    const active = input.teams[0].units;
+    const slots = active.flatMap((unit,i) => unit.hammer ? [i] : []);
+    if (!slots.length) return [];
+    const elsharions = active.flatMap((unit,i) =>
+      unit.monsterId === ELSHARION && !unit.passiveOff ? [i] : []);
+    if (!elsharions.length) return [];
+    return slots.map(slot => {
+      const other = structuredClone(input);
+      const great = active[slot].hammer === 3;
+      other.teams[0].units[slot].hammer = great ? 2 : 3;
+      const alternate = tune(other,strict);
+      const normalPlan = great ? alternate : selected;
+      const greatPlan = great ? selected : alternate;
+      return { slot, great, targets:elsharions.map(index => ({
+        index, normal:normalPlan.rows?.[index].speed, great:greatPlan.rows?.[index].speed,
+      })) };
+    });
+  }
+
+  return { mirror, startSpeeds, teamPlusAtSpeed, tune, hammerVariants };
 })();
 if (typeof module !== 'undefined') module.exports = SwTune;

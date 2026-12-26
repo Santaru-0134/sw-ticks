@@ -1,0 +1,80 @@
+.heading { justify-content:space-between }
+.packs { display:flex; align-items:center }
+.lesson { display:grid; grid-template-columns:clamp(300px,24%,380px) minmax(0,1fr); gap:clamp(30px,2vw,48px); padding-bottom:30px }
+.lesson aside .card { padding:21px 10px 12px }
+aside h2,aside .card p { margin-inline:12px }
+aside p,.panel-top>span { font-size:14px; color:var(--muted) }
+aside .card p { margin-top:5px; border-bottom:1px solid var(--line); padding-bottom:18px }
+aside>p { display:flex; gap:9px; margin:23px 10px 0 }
+#steps { display:grid; gap:5px; margin-top:12px }
+#steps button { justify-content:flex-start; min-height:44px; padding:6px 12px; text-align:left }
+#steps span { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:12px; background:#32343b }
+#steps [aria-current] { background:var(--tint); font-weight:700 }
+#steps [aria-current] span { background:var(--solid) }
+#steps .complete span { color:var(--green); background:none; border:1px solid }
+#steps .icon { width:13px }
+.lesson-intro { display:flex; justify-content:space-between; align-items:center; min-height:195px; padding:20px 30px; background:#151619; position:relative; isolation:isolate; overflow:hidden }
+#story { max-width:clamp(440px,54%,650px) }
+#story>b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.8px }
+#story>b:not(.green),.foe { color:var(--red) }
+#story h2 { font-size:28px; margin:10px 0; letter-spacing:-1px }
+#story p { color:var(--text); line-height:1.6 }
+.lesson-intro img { position:absolute; z-index:-1; right:1%; width:min(31%,370px); height:100%; object-fit:cover; mask-image:radial-gradient(ellipse,#000 46%,transparent 73%) }
+#demo { margin-top:18px; padding:20px 30px }
+#gauges { --threshold:83.3333%; margin:14px 0 28px }
+#gauges .track { height:10px }
+#gauges .bar { margin-bottom:22px }
+#gauges .bar-label .emblem { width:26px; height:26px }
+#demo .report { font-size:14px; font-weight:700 }
+#options { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px }
+#options .btn { width:auto; min-width:105px }
+#options .primary { min-width:240px }
+#options button:only-child { min-height:44px; margin:auto }
+.choose { display:grid; grid-template-columns:repeat(6,1fr); gap:7px }
+.choose button { color:var(--ink); background:var(--panel); border:1px solid var(--stroke); min-height:42px; gap:4px }
+.choose [aria-pressed=true] { border-color:var(--solid); color:var(--red); background:var(--tint) }
+#explanation { margin-top:15px; color:var(--text) }
+.queue { grid-template-columns:repeat(3,minmax(0,270px)) }
+.queue .turn { display:flex; align-items:center; justify-content:center }
+.compare { margin:20px 0; padding-top:10px; border-top:1px solid var(--line) }
+.compare div { display:flex; align-items:center; padding:6px 0; gap:14px }
+.compare small { color:var(--muted) }
+.compare strong { margin-left:auto }
+@media (min-width:1255px) {
+  #story p,#explanation,#demo .report,#steps button,.choose button,#options .btn,aside p,.heading button { font-size:var(--label-size) }
+  #gauges .bar-label .emblem { width:1.8em; height:1.8em }
+  .lesson-intro { min-height:clamp(195px,12vw,250px) }
+}
+@media (max-width:1180px) {
+  #story { width:72% }
+  .lesson-intro img { right:3%; width:28% }
+}
+@media (max-width:989px) {
+  .lesson { grid-template-columns:minmax(0,1fr); gap:14px }
+  .lesson aside .card { background:none; border:0; padding:0 }
+  aside h2,aside p { display:none }
+  #steps { grid-template-columns:repeat(4,1fr); margin:0 }
+  #steps button,#steps [aria-current] { border-radius:3px; padding:0; min-height:15px; font-size:0; background:none; border-block:5px solid var(--bg); background-color:var(--stroke) }
+  #steps button.complete,#steps button[aria-current] { background-color:var(--solid) }
+  #steps span { display:none }
+  .heading { margin-bottom:8px }
+  #story h2 { font-size:24px }
+  .lesson-intro img { width:28% }
+}
+@media (max-width:640px) {
+  .lesson-intro,#demo { padding:16px 14px; min-height:0 }
+  #story { width:74% }
+  #story h2 { font-size:20px; line-height:1.25; letter-spacing:-.6px }
+  #story p,#explanation,#demo .report,.compare { font-size:13px }
+  #story b { font-size:11px }
+  #demo { margin-top:13px }
+  #options .btn { min-width:80px; font-size:14px }
+  #options .primary { flex:1 }
+  .choose span { display:none }
+  #options { margin-top:14px }
+  #gauges .bar { margin-bottom:17px }
+  #gauges .track { height:9px }
+  #gauges { margin:10px 0 20px }
+  .choose { gap:5px }
+  .lesson-intro img { width:30%; right:0; height:110px }
+}

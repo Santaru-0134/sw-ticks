@@ -136,3 +136,35 @@ test('name-only saves resolve against the original catalog without guessing the 
   const restored = restore(storage(JSON.stringify(battle)));
   assert.deepEqual(restored.teams[0].units.map(m => m.monsterId), [10104, null]);
 });
+
+const { opponentCopy } = require('../public/battle');
+test('opponent copy preserves unit settings and mirrors self and enemy targets independently', () => {
+  const b = openSession('?practice=megan').load();
+  const original = b.teams[0].units[0];
+  Object.assign(original, { leadOverride: 24, artifact: 15, extraTurn: 1, will: true, buffTurns: 2,
+    buffTarget: { side: 0, slot: 0 }, slowTurns: 2, slowTarget: { side: 1, slot: 0 } });
+  const copy = opponentCopy(b, 0, 0);
+  assert.deepEqual(copy, { ...original, buffTarget: { side: 1, slot: 1 }, slowTarget: { side: 0, slot: 0 } });
+  b.teams[1].units.push(copy);
+  simulate(b);
+  copy.buffTarget.slot = 0;
+  copy.plus = 0;
+  assert.equal(original.buffTarget.slot, 0);
+  assert.notEqual(copy.buffTarget, original.buffTarget);
+  assert.equal(original.plus, 189);
+});
+
+test('opponent copy refuses a missing target, a second speed buff and a full roster', () => {
+  const b = openSession('?practice=megan').load();
+  const src = b.teams[0].units[0], dest = b.teams[1].units;
+  src.boostTarget = { side: 0, slot: 1 };
+  assert.throws(() => opponentCopy(b, 0, 0), /позиции/);
+  dest.push(structuredClone(dest[0]));
+  assert.deepEqual(opponentCopy(b, 0, 0).boostTarget, { side: 1, slot: 1 });
+  src.buffTurns = dest[0].buffTurns = 2;
+  assert.throws(() => opponentCopy(b, 0, 0), /бафа SPD/);
+  while (dest.length < 6) dest.push(structuredClone(dest[1]));
+  assert.throws(() => opponentCopy(b, 0, 0), /свободных мест/);
+  assert.equal(dest.length, 6);
+  assert.deepEqual(opponentCopy(b, 1, 1), dest[1]);
+});

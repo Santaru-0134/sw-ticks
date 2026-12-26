@@ -246,6 +246,7 @@
     if (opponent && allies[0].plus !== values[0]) guide.detach(opponent);
     values.forEach((plus, i) => { allies[i].plus = plus; });
     render();
+    $(`[data-speed="${target}"]`).focus({preventScroll:true});
   }
 
   function durationOptions(value) {
@@ -609,11 +610,22 @@
     </div>`;
   }
 
+  function speedPresets(team) {
+    return `<div class="speed-presets" role="group" aria-label="Боевая скорость всех союзников">
+      <span>SPD в бою</span>
+      ${[239,286].map(speed => {
+        const tick = Math.ceil(FULL / (speed * RATES[config.mode]));
+        const hint = `Выставить всей команде ${speed} SPD в бою. Без эффектов шкала заполнится на ${tick}-м тике.`;
+        return `<button data-speed="${speed}" title="${hint}" aria-label="${hint}" ${team.units.length ? '' : 'disabled'}>
+          <b>${speed} <small>SPD</small></b><span>${tick}-й тик</span>
+        </button>`;
+      }).join('')}
+    </div>`;
+  }
+
   function renderTeams() {
     hideHint();
-    document.querySelectorAll('[data-speed]').forEach(button => {
-      button.disabled = !config.teams[0].units.length;
-    });
+    $('.team-actions [data-action="clear"]').disabled = !config.teams.some(team => team.units.length);
     document.querySelectorAll('[data-mode]').forEach(btn =>
       btn.setAttribute('aria-pressed', btn.dataset.mode === config.mode));
     $('#teams').innerHTML = config.teams.map((team, side) => {
@@ -622,6 +634,7 @@
       return `<section class="team card side-${side}" data-side="${side}">
         <div class="team-top">
           <h2>${icon(side ? 'shield' : 'team')}${title}</h2>
+          ${side ? '' : speedPresets(team)}
           <div class="bonuses">${leaderSelect(team.lead, title)}</div>
         </div>
         ${team.units.length ? `<div class="column-titles columns">
@@ -943,6 +956,8 @@
       ${part('.unit-settings')}
       <p role="alert"></p>
       <div class="commit-line"><button class="btn primary" data-commit>Применить</button></div>
+      <button class="btn" data-copy>${icon('copy')}${side ? 'Копировать в мою команду' : 'Копировать сопернику'}</button>
+      <p class="copy-note"></p>
       <h3>Порядок в команде</h3>
       <div class="actions">
         <button data-action="up" ${slot ? '' : 'disabled'}>${icon('up')}Выше</button>
@@ -956,7 +971,7 @@
     root.querySelector('.unit-settings').hidden = false;
     field('buffTurns').disabled = !!locked;
     field('buffTurns').setAttribute('aria-description', hint || hints.buffTurns[1]);
-    let pending = null;
+    let pending = null, copy;
     function refresh() {
       updateSpeedButtons(root,unit);
       updateSkills(root,unit,side,slot,hint);
@@ -997,6 +1012,19 @@
       preview.closest('.preview').hidden = preview.textContent === '—';
       root.querySelector('[role=alert]').textContent = warning;
       root.querySelector('[data-commit]').disabled = !!warning || !!pending;
+      const note = root.querySelector('.copy-note');
+      note.textContent = '';
+      copy = null;
+      if (!warning && !pending) {
+        try {
+          copy = SwBattle.opponentCopy(draft,side,slot);
+          if (Object.values(SwPassives.targetFields).some(key => unit[key])) {
+            note.textContent = 'Цель «Себе» перейдёт на копию. Остальные цели сохранят номер позиции на другой стороне.';
+          }
+        } catch (error) { note.textContent = error.message; }
+      }
+      root.querySelector('[data-copy]').disabled = !copy;
+      note.hidden = !note.textContent;
     }
     function syncSkill() {
       field('boost').value = fmt(unit.boost);
@@ -1079,6 +1107,12 @@
           return;
         } else SwBattle.applySkill(draft,{side,slot},skill.skillId);
         syncSkill();
+      } else if (btn.hasAttribute('data-copy') && copy) {
+        event.stopPropagation();
+        config.teams[1 - side].units.push(copy);
+        dialog.close();
+        render();
+        notify(`${unit.name} · копия добавлена в другую команду`);
       } else if (btn.hasAttribute('data-commit')) {
         const live = $(`.team[data-side="${side}"] [data-slot="${slot}"]`);
         if (unit.plus !== original.plus || unit.swift !== original.swift) guide.detach(live.querySelector('[data-field=plus]'));
@@ -1214,11 +1248,7 @@
       <button data-action="save" ${!run || session.practice ? 'disabled' : ''}>${icon('save')}Сохранить пачку</button>
       <button data-action="guided">${icon('speed')}Пошаговый подбор SPD</button>
       <button data-action="thresholds">${icon('grid')}Пороги SPD</button>
-      <div class="preset">Выставить всей команде SPD в бою
-        ${[286,239].map(n=>`<button data-speed="${n}" ${config.teams[0].units.length ? '' : 'disabled'}>${n}</button>`).join('')}
-      </div>
       <button data-action="help">${icon('help')}Справка</button>
-      <button class="remove" data-action="clear">${icon('remove')}Очистить команды</button>
     </div>`);
   }
 
@@ -1348,7 +1378,7 @@
     const button = event.target.closest('button');
     if (!button) return;
     const { action, mode, turn, frame, batch } = button.dataset;
-    if (button.dataset.speed) { dialog.close(); return setTeamSpeed(Number(button.dataset.speed)); }
+    if (button.dataset.speed) return setTeamSpeed(Number(button.dataset.speed));
     if (button.dataset.step) return stepSpeed(button.closest('.unit'), Number(button.dataset.step));
     if (mode) {
       config.mode = mode;

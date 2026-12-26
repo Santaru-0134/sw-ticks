@@ -42,6 +42,13 @@ h2 .icon { width:21px; height:21px }
 .team-actions button,.btn { min-width:44px; height:44px; background:var(--card); border:1px solid var(--stroke); border-radius:11px }
 .team-actions button[data-action=save] { background:var(--panel); font-weight:700; padding-inline:16px }
 .team-actions button:hover:enabled,.btn:hover:enabled { background:#2c2e34 }
+.team-actions [data-action=clear] { font-weight:700; padding-inline:14px; color:#e4e6ed }
+.team-actions [data-action=clear] .icon { width:23px; height:23px; color:#ff7182 }
+.team-actions [data-action=clear]:enabled:hover { background:#42232c; border-color:#a23a4c; color:#ffabb2 }
+@media (prefers-reduced-motion:no-preference) {
+  .team-actions [data-action=clear] .icon { transition:transform .2s }
+  .team-actions [data-action=clear]:enabled:hover .icon { transform:rotate(-14deg) translateX(-1px) }
+}
 #modes { padding:4px; background:var(--card); border:1px solid var(--line); border-radius:12px; width:320px }
 #modes button { flex:1; height:34px; font-size:13px; gap:5px; color:var(--muted) }
 #modes [aria-pressed=true] { color:var(--ink); background:#32343b; box-shadow:inset 0 0 0 1px #ffffff0c; font-weight:700 }
@@ -63,6 +70,22 @@ h2 .icon { width:21px; height:21px }
 .side-1 { --side:var(--red) }
 .team-top,.panel-top,.dialog-top,.team-foot,.edit-line { justify-content:space-between; gap:8px }
 .team-top { margin-bottom:12px }
+.speed-presets { display:flex; gap:8px; margin:0 auto 0 12px }
+.speed-presets>span { display:none }
+.speed-presets button {
+  position:relative; flex-direction:column; align-items:flex-start; gap:1px;
+  height:54px; padding:0 13px 0 24px; border-radius:11px;
+  background:linear-gradient(112deg,#302129,#1e1f25 74%); border:1px solid #47323b; color:var(--ink);
+}
+.speed-presets button::before,.speed-presets [data-speed="286"]::after {
+  content:""; position:absolute; top:20%; left:8px; height:60%; width:3px; border-radius:1px;
+  background:linear-gradient(#ff7483,#da2a48); transform:skewX(-17deg);
+}
+.speed-presets [data-speed="286"]::after { left:14px }
+.speed-presets b { font-size:16px; line-height:1.15; letter-spacing:-.04em }
+.speed-presets small { font-size:11px; letter-spacing:-.02em; color:#e5c4cd }
+.speed-presets button span { color:#babac5; font-size:12px }
+.speed-presets button:hover:enabled { border-color:#c2485a; background:#34232b }
 .team-top h2 .icon { color:var(--side) }
 .bonuses>label { background:var(--panel); padding-left:10px; border:1px solid var(--stroke); border-radius:10px; font-size:13px; gap:6px; cursor:pointer; color:var(--text) }
 .bonuses label>.icon { width:15px }
@@ -535,11 +558,10 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
 .entry[aria-selected=true],.entry:hover { background:var(--panel) }
 .entry small { white-space:normal; overflow-wrap:anywhere }
 .menu { display:grid; gap:4px; grid-template-columns:minmax(0,1fr) }
-.menu button,.preset { justify-content:flex-start; text-align:left; font-size:15px; padding:10px; min-height:46px; gap:12px; overflow-wrap:anywhere }
-.menu button:enabled:hover,.menu .preset { background:var(--panel) }
+.menu button { justify-content:flex-start; text-align:left; font-size:15px; padding:10px; min-height:46px; gap:12px; overflow-wrap:anywhere }
+.menu button:enabled:hover { background:var(--panel) }
 .menu .emblem { width:34px; height:34px }
-.preset,.saved { display:flex; align-items:center; gap:8px; border-radius:10px }
-.preset button { background:var(--field); font-weight:700; font-size:14px; padding:8px }
+.saved { display:flex; align-items:center; gap:8px; border-radius:10px }
 .saved button:first-child { flex:1 }
 #save-form input { width:100%; border:1px solid var(--stroke); border-radius:9px; background:var(--field); height:46px; padding:0 12px; font-size:16px; margin:8px 0 12px }
 .comparison { margin:16px 0 0 }
@@ -616,6 +638,18 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
   #bars .bar { margin-bottom:clamp(17px,1.2vw,25px) }
   #bars .track { height:clamp(7px,.48vw,11px) }
 }
+@media (max-width:700px), (min-width:990px) and (max-width:1150px) {
+  .team-actions [data-action=clear] { padding:0 }
+  .team-actions [data-action=clear] span { display:none }
+}
+@media (min-width:990px) and (max-width:1150px) {
+  #settings { gap:14px }
+  .team-actions { gap:6px }
+  .team-top h2 { font-size:17px; gap:6px }
+  .speed-presets { gap:5px; margin-left:0 }
+  .speed-presets button { height:48px; padding-inline:24px 4px }
+  .speed-presets b { font-size:14px }
+}
 @media (min-width:990px) and (max-width:1130px) {
   .columns { grid-template-columns:minmax(0,1fr) 13% 122px 13% 32px; gap:4px }
   .unit-name>.emblem { width:40px; height:40px }
@@ -666,6 +700,12 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
   .card,.learn { border-radius:16px; padding:15px 14px }
   .team { padding:10px 12px 5px }
   .team-top { margin-bottom:2px }
+  .side-0 .team-top { flex-wrap:wrap; row-gap:10px }
+  .speed-presets { order:1; width:100%; align-items:center; margin:0 }
+  .speed-presets>span { display:block; font-size:13px; font-weight:700; color:var(--muted); margin-right:auto }
+  .speed-presets button { width:29%; min-width:85px; padding:0 1px 0 21px; align-items:center }
+  .speed-presets b { font-size:15px }
+  .team-actions [data-action=clear] { background:var(--card); border:1px solid var(--stroke); height:40px }
   h2 { font-size:17px; gap:7px; letter-spacing:-.45px }
   h2 .icon { width:18px; height:18px }
   .bonuses>label { font-size:12px; gap:5px; padding-left:8px }
@@ -721,6 +761,8 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
   .heading { gap:6px }
   h1 { font-size:20px }
   .team-actions button { min-width:34px }
+  .speed-presets { gap:5px }
+  .speed-presets>span { font-size:12px }
   .card { padding-inline:10px }
   .unit { grid-template-columns:minmax(0,1fr) 118px 20px }
   .spd-stepper { grid-template-columns:35px 1fr 35px }

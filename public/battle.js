@@ -1,7 +1,7 @@
 // Browser persistence is optional, including when opening index.html locally.
 const SwBattle = (() => {
   'use strict';
-  const { simulate, RATES } = typeof module !== 'undefined' ? require('./engine') : SwTicks;
+  const { simulate, RATES, MAX_UNITS } = typeof module !== 'undefined' ? require('./engine') : SwTicks;
   const catalog = typeof module !== 'undefined' ? require('./catalog') : SwCatalog;
   const skills = typeof module !== 'undefined' ? require('./skills') : SwSkills;
   const { targetFields, matchesSkill } = typeof module !== 'undefined' ? require('./passives') : SwPassives;
@@ -44,6 +44,27 @@ const SwBattle = (() => {
     if ((position?.side === 0 || position?.side === 1) && Number.isInteger(position.slot)) {
       return battle.teams[position.side].units[position.slot];
     }
+  }
+
+  // The new unit is appended. Self follows the copy, other targets mirror their slot.
+  function opponentCopy(battle, side, slot) {
+    const team = battle.teams[1 - side];
+    if (team.units.length >= MAX_UNITS) throw new RangeError('В другой команде нет свободных мест.');
+    const copy = structuredClone(battle.teams[side].units[slot]);
+    if (copy.buffTurns && buffSource(team)) {
+      throw new RangeError('В другой команде уже есть источник бафа SPD. Отключи один из бафов перед копированием.');
+    }
+    for (const field of Object.values(targetFields)) {
+      const target = copy[field];
+      if (!target) continue;
+      const self = target.side === side && target.slot === slot;
+      target.side = 1 - target.side;
+      if (self) target.slot = team.units.length;
+      else if (!unitAt(battle, target)) {
+        throw new RangeError(`Для копирования нужна цель на позиции №${target.slot + 1} в противоположной команде. Добавь монстра или выбери другую цель.`);
+      }
+    }
+    return copy;
   }
 
   function clearSkill(unit) {
@@ -203,7 +224,7 @@ const SwBattle = (() => {
     };
   }
 
-  return { empty, restore, save, openSession, editRoster, buffSource, setBuffTurns,
+  return { empty, restore, save, openSession, editRoster, opponentCopy, buffSource, setBuffTurns,
     skillsFor, allySkillsFor, applySkill, matchesSkill, clearSkill };
 })();
 if (typeof module !== 'undefined') module.exports = SwBattle;

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101113">
   <title>Santaru Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=1.1.0-layout">
+  <link rel="stylesheet" href="styles.css?v=1.1.1">
   <script defer src="skills.js?v=1.1.0"></script>
   <script defer src="passives.js?v=1.1.0"></script>
   <script defer src="engine.js?v=1.1.0"></script>
@@ -15,10 +15,10 @@
   <script defer src="names-ru.js"></script>
   <script defer src="catalog.js?v=1.1.0"></script>
   <script defer src="picker.js?v=1.1.0"></script>
-  <script defer src="battle.js?v=1.1.0"></script>
+  <script defer src="battle.js?v=1.1.1"></script>
   <script defer src="guide.js?v=1.1.0"></script>
   <script defer src="workspace.js?v=1.1.0"></script>
-  <script defer src="app.js?v=1.1.0-layout"></script>
+  <script defer src="app.js?v=1.1.1"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -39,8 +39,10 @@
     <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3.5" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10 4a2.3 2.3 0 0 1 4 0l8 14a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3zM12 9v4m0 4h.01"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m7-7-7 7-7-7"/></symbol>
+    <symbol id="i-sweep" viewBox="0 0 24 24"><path d="m19.5 2-6 8M9 10l2-2 5 4-1.6 2.2M3 17q4-1 6-7l5.5 4.3Q13 18 14 21q-6 0-11-4ZM9 19l1.5-2.5M18 17h3m-2 4h3"/><path d="M5 2v5M2.5 4.5h5" stroke-width="1.5"/></symbol>
     <symbol id="i-remove" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path d="M5 16 2 6l6 4 4-7 4 7 6-4-3 10zM6 20h12"/></symbol>
     <symbol id="i-speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 13h1m1-5 1 1m3-3v1"/></symbol>
@@ -74,6 +76,7 @@
       <div class="team-actions">
         <button data-action="undo" aria-label="Отменить" title="Отменить · Ctrl/⌘ + Z" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
         <button data-action="save"><svg class="icon"><use href="#i-save"/></svg>Сохранить</button>
+        <button data-action="clear" title="Очистить обе команды" aria-label="Очистить обе команды"><svg class="icon" aria-hidden="true"><use href="#i-sweep"/></svg><span>Очистить</span></button>
         <button data-action="options" title="Действия с командами" aria-label="Действия с командами"><svg class="icon"><use href="#i-more"/></svg></button>
       </div>
       <div id="modes" role="group" aria-label="Режим боя и доля SPD за тик">
@@ -137,7 +140,7 @@
         </div>
       </section>
     </div>
-    <footer><span>Santaru Ticks · Made by Santaru</span><span>v1.1.0</span></footer>
+    <footer><span>Santaru Ticks · Made by Santaru</span><span>v1.1.1</span></footer>
   </main>
 
   <dialog id="picker" aria-labelledby="picker-title">
@@ -266,7 +269,9 @@
         <summary>Поиск, замена и сохранение состава</summary>
         <p>Для замены нажми на портрет и выбери «Заменить». Для нового слота нажми «Добавить монстра». Поиск понимает русские и английские имена и семейства. Попробуй «Калиса», «Kabilla» или «Фурия света». Уточнить поиск можно по стихии и пробуждению. В фильтре «Без пробуждения» остаются только монстры без пробуждённой формы.</p>
         <p>Введи зелёное число из игры в «+SPD». Кнопки «−» и «+» меняют его на единицу. В поле ввода работают стрелки ↓ и ↑. У монстра с комплектом Swift включи его значок. Активный комплект подсвечен красным. На телефоне переключатель находится в настройках монстра.</p>
-        <p>Кнопки «286» и «239» в меню «…» меняют +SPD всех союзников, включая первого, до выбранной скорости в колонке «В бою». Учитываются лидерка каждого монстра, тотем, Swift и стартовые бонусы пассивок. В базовом режиме без эффектов это 5 и 6 тиков до заполнения шкалы соответственно. В RTA и рейде скорость та же, а число тиков другое.</p>
+        <p>Кнопки «239 SPD» и «286 SPD» в заголовке твоей команды выставляют всем союзникам выбранную скорость в бою. Учитываются лидерка каждого монстра, тотем, Swift и стартовые бонусы пассивок. Под числом указан тик заполнения шкалы без дополнительных эффектов в выбранном режиме.</p>
+        <p>В «Рунах и эффектах» можно скопировать монстра с текущими настройками в другую команду. Копия меняется независимо от оригинала.</p>
+        <p>Кнопка с метёлкой вверху очищает обе команды после подтверждения. Сохранённые пачки останутся в «Моих пачках».</p>
         <p>Нажми на портрет монстра, чтобы настроить базовую SPD, изменение шкалы хода, баф скорости, замедление, артефакты и пассивку Chilling. При замене монстра сохраняются +SPD, Swift и артефакты. База подставляется из каталога, эффекты навыков сбрасываются.</p>
         <p>Нажми на боевую SPD для подробного расчёта. Порядок и удаление доступны в окне «Руны и эффекты». Лидерский бонус задаётся вручную.</p>
         <p>Последний корректный состав сохраняется в этом браузере. Для нескольких вариантов выбери «Сохранить» и задай название. Открой их в «Моих пачках». Отменить правку можно стрелкой вверху или Ctrl/⌘ + Z до перезагрузки страницы.</p>

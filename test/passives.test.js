@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { simulate, speedBuff, frameSpeed, opening, passiveBonus, RATES } = require('../public/engine');
 const { applySkill, clearSkill, matchesSkill, allySkillsFor, save, restore } = require('../public/battle');
-const { example } = require('../public/workspace');
+const example = require('../tools/battles');
 const { definition } = require('../public/passives');
-const { tune, hammerVariants, teamPlusAtSpeed, startSpeeds, mirror } = require('../public/tune');
+const { tune, hammerPreview, hammerVariants, teamPlusAtSpeed, startSpeeds, mirror } = require('../public/tune');
 
 const unit = (monsterId,speed,props={}) => ({ name:String(monsterId), monsterId, base:100, plus:speed-115, ...props });
 const battle = (us,them=[],mode='normal') => ({ mode, teams:[us,them].map(units=>({lead:0,tower:15,units})) });
@@ -175,6 +175,68 @@ test('Miriam S2 and her passive are independent, and pending skill state clears 
   assert.equal(u.passiveOff,true);
   u.hammer = 1;
   assert.throws(()=>simulate(b),/Мириам/);
+});
+
+test('GREAT never changes the SPD UP multiplier, starting speed or the speed of ordinary allies', () => {
+  const b = example('elsharion');
+  b.teams[0].units[2] = dummy(220);
+  const normal = simulate(b);
+  const before = startSpeeds(b);
+  b.teams[0].units[1].hammer = 3;
+  const great = simulate(b);
+  assert.deepEqual(startSpeeds(b), before);
+  assert.deepEqual(normal.frames.map(f => f.bars), great.frames.map(f => f.bars));
+  assert.equal(great.units[2].buffPercent, 40);
+  assert.deepEqual(hammerPreview(b,great,0,1), { targets:[] });
+  assert.deepEqual(hammerVariants(b,tune(b)), []);
+});
+
+test('Miriam preview compares the tick after S2 on either side without editing the battle', () => {
+  for (const side of [0,1]) for (const hammer of [2,3]) {
+    const b = example('elsharion');
+    b.teams[0].units[1].hammer = hammer;
+    if (side) b.teams.reverse();
+    const before = structuredClone(b);
+    const run = simulate(b);
+    const i = side ? 3 : 2;
+    assert.equal(frameSpeed(run.units[i],run.frames[6],i), 371);
+    assert.deepEqual(hammerPreview(b,run,side,1), { tick:7,
+      targets:[{ slot:2, normal:392, great:413, alreadyMoved:false }] });
+    assert.deepEqual(b,before);
+    assert.deepEqual(hammerPreview(b,simulate(b,2),side,1), { tick:null });
+  }
+});
+
+test('Chilling counts the extra shield from GREAT, including more than four personal buffs', () => {
+  const b = example('elsharion');
+  b.teams[0].units[2] = { monsterId:20711, base:101, plus:105, chilling:'none', name:'Chilling' };
+  const normal = simulate(b);
+  assert.deepEqual(normal.frames.slice(5,8).map(f => f.stacks[2]), [0,3,4]);
+  const plan = tune(b);
+  assert.equal(plan.rows[2].plus,98);
+  assert.deepEqual(hammerVariants(b,plan)[0].targets, [{index:2,normal:215,great:212}]);
+  b.teams[0].units[1].hammer = 3;
+  const great = simulate(b);
+  assert.equal(tune(b).rows[2].plus,95);
+  assert.equal(great.frames[7].stacks[2],5);
+  assert.equal(frameSpeed(great.units[2],great.frames[7],2),449.4);
+  assert.deepEqual(hammerPreview(b,great,0,1).targets,
+    [{slot:2,normal:421.4,great:449.4,alreadyMoved:false}]);
+  assert.ok(great.frames.every(f => f.bars.every(Number.isFinite)));
+  assert.equal(great.frames.at(-1).stacks[2],0);
+});
+
+test('Miriam S2 gives Chilling personal buffs for his own turns only and does not leak to opponents', () => {
+  for (const hammer of [2,3]) {
+    const recipient = unit(20711,200,{chilling:'none'});
+    const b = battle([miriam(300,{hammer}),recipient],[{...recipient}]);
+    const r = simulate(b,24);
+    const taken = r.turns.filter(f => f.actor === 1);
+    assert.deepEqual(taken.slice(0,4).map(f => f.stacks[1]),hammer === 3 ? [3,3,3,0] : [2,2,0,0]);
+    assert.ok(r.frames.every(f => f.stacks[2] === 0));
+    recipient.chilling = 'off';
+    assert.deepEqual(hammerPreview(b,simulate(b),0,0),{targets:[]});
+  }
 });
 
 test('Shumar has a fixed full-HP bonus in every mode, applied before modifiers', () => {

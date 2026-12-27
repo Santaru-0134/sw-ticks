@@ -129,8 +129,10 @@ test('Will expires on the first action, Shield on the third, S2 adds SPD and CR 
   }
 });
 
-test('an allied SPD buff counts once, does not remove Will and does not add a CR buff', () => {
+test('a manual SPD buff counts once, does not remove Will and does not add a CR buff', () => {
   const battle = exampleBattle('spd');
+  // Use an unnamed source here. Adriana's real S3 also gives ATK and immunity.
+  delete battle.teams[0].units[0].monsterId;
   const unit = mirror(217).teams[0].units[1];
   Object.assign(unit, { plus: 100, buffTurns: 0 });
   battle.teams[0].units[1] = unit;
@@ -139,6 +141,16 @@ test('an allied SPD buff counts once, does not remove Will and does not add a CR
   assert.equal(frames[6].stacks[1], 3);
   assert.equal(frameSpeed(units[1], frames[6], 1), 357.5);
   assert.equal(frames[units[1].actedAt + 1].stacks[1], 2);
+});
+
+test('Adriana S3 refreshes Will, adds ATK once and retains the rune shield', () => {
+  const battle = exampleBattle('spd');
+  battle.teams[0].units[1] = { ...mirror(217).teams[0].units[1], plus:100, buffTurns:0 };
+  const { frames, units } = simulate(battle);
+  assert.equal(frames[5].stacks[1], 2);
+  assert.equal(frames[6].stacks[1], 4);
+  assert.equal(frameSpeed(units[1], frames[6], 1), 383.5);
+  assert.equal(frames[units[1].actedAt + 1].stacks[1], 4);
 });
 
 test('invalid starting effects are rejected', () => {

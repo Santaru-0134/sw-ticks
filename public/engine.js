@@ -80,14 +80,16 @@ const SwTicks = (() => {
     };
   }
 
+  function chillingSpeed(raw, stacks) {
+    return Math.ceil((Math.round(raw * 10000) + stacks * Math.round(CHILLING_SPD_PER_BUFF * 10000)) / 10000);
+  }
+
   function chillingState(unit, parts, will, shield) {
     if (unit.monsterId !== CHILLING || !unit.chilling || unit.chilling === 'off') return null;
     if (!['none', 'will', 'shield', 'both'].includes(unit.chilling)) {
       throw new RangeError('Проверь параметры пассивки Chilling');
     }
-    const raw = Math.round(parts.raw * 10000);
-    const perBuff = Math.round(CHILLING_SPD_PER_BUFF * 10000);
-    const speeds = Array.from({ length: 5 }, (_, n) => Math.ceil((raw + n * perBuff) / 10000));
+    const speeds = Array.from({ length: 5 }, (_, n) => chillingSpeed(parts.raw, n));
     return { will, shield, initial: Number(will) + Number(shield), bonus: CHILLING_SPD_PER_BUFF, speeds };
   }
 
@@ -155,7 +157,8 @@ const SwTicks = (() => {
     return unit.elsharion ? Math.min(100, stacks * 5) : unit.flatPassive || 0;
   }
   function baseAtTick(unit, stacks) {
-    return unit.passive ? unit.passive.speeds[stacks] : unit.speed + passiveBonus(unit,stacks);
+    if (unit.passive) return unit.passive.speeds[stacks] ?? chillingSpeed(unit.raw, stacks);
+    return unit.speed + passiveBonus(unit,stacks);
   }
   function frameSpeed(unit, frame, i) {
     return baseAtTick(unit,frame.stacks[i]) * (SCALE + speedModifier(unit, frame.remaining[i], frame.slowed[i])) / SCALE;
@@ -210,7 +213,6 @@ const SwTicks = (() => {
       unit.buffedSpeed = start * (100 + unit.buffPercent) / 100;
     });
     const turnsTaken = units.map(() => 0);
-    const crit = units.map(() => 0);
     const snapshot = (tick, actor, appliedATB = null) => ({
       tick, actor, bars: bars.map(value => value / SCALE), remaining: remaining.slice(),
       stacks: stacks.slice(), slowed: slowed.slice(),
@@ -265,14 +267,11 @@ const SwTicks = (() => {
       tracker?.finish(actor,turnsTaken[actor] === 1);
       if (upLeft[actor]) upLeft[actor]--;
       if (downLeft[actor]) downLeft[actor]--;
-      if (crit[actor]) crit[actor]--;
       for (let i = 0; i < units.length; i++) {
         const { side, slot } = units[i];
         if (frame.cast && side === unit.side && targets(unit.buffTarget, side, slot)) {
           upLeft[i] = Math.max(upLeft[i], frame.cast);
           downLast[i] = false;
-          // Chilling's team SPD buff for two turns is skill 2 (+CR as well).
-          if (unit.monsterId === CHILLING && !unit.buffTarget && frame.cast === 2) crit[i] = 2;
         }
         if (frame.slowCast && side !== unit.side && targets(unit.slowTarget, side, slot)) {
           downLeft[i] = Math.max(downLeft[i], frame.slowCast);
@@ -280,11 +279,6 @@ const SwTicks = (() => {
         }
         slowed[i] = downLast[i] || !upLeft[i] ? downLeft[i] : 0;
         remaining[i] = slowed[i] ? 0 : upLeft[i];
-        const passive = units[i].passive;
-        if (!passive) continue;
-        stacks[i] = Number(passive.will && turnsTaken[i] === 0)
-          + Number(passive.shield && turnsTaken[i] < 3)
-          + Number(remaining[i] > 0) + Number(crit[i] > 0);
       }
       tracker?.update(stacks,remaining);
     }

@@ -95,7 +95,7 @@ const SwPassives = (() => {
   }
 
   function createTracker(units) {
-    const tracked = [0,1].map(side => units.some(u => u.side === side && u.elsharion));
+    const tracked = [0,1].map(side => units.some(u => u.side === side && (u.elsharion || u.passive)));
     if (!tracked.some(Boolean)) return null;
     const shield = tracked.map((_,side) => units.some(u => u.side === side && start(u).shield));
     const timers = units.map(u => {
@@ -129,7 +129,11 @@ const SwPassives = (() => {
     function update(stacks, remaining) {
       const counts = [0,0];
       units.forEach((u,i) => {
-        counts[u.side] += Object.keys(timers[i]).length + Number(remaining[i] > 0);
+        // Chilling sees his own icons, Elsharion sees the entire team.
+        // A refresh of ATK, DEF or a skill shield never creates a second icon.
+        const active = Object.keys(timers[i]).length + Number(remaining[i] > 0);
+        if (u.passive) stacks[i] = active;
+        counts[u.side] += active;
       });
       units.forEach((u,i) => { if (u.elsharion) stacks[i] = counts[u.side]; });
     }

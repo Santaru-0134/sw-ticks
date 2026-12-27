@@ -116,14 +116,38 @@ const SwTune = (() => {
     })) };
   }
 
+  // The cast does not change SPD UP. Its icons can change passive speed
+  // starting on the tick *after* Miriam's first action.
+  function hammerPreview(input, selected, side, slot) {
+    const caster = selected.units.find(u => u.side === side && u.slot === slot);
+    if (!caster?.hammer) return null;
+    const targets = selected.units.filter(u => u.side === side && (u.elsharion || u.passive));
+    if (!targets.length) return { targets:[] };
+    const tick = caster.actedAt == null ? null : caster.actedAt + 1;
+    if (!tick || !selected.frames[tick]) return { tick:null };
+    const other = structuredClone(input);
+    const great = caster.hammer === 3;
+    other.teams[side].units[slot].hammer = great ? 2 : 3;
+    const alternate = simulate(other, selected.turns.length);
+    function speed(run, index) {
+      return frameSpeed(run.units[index], run.frames[tick], index);
+    }
+    return { tick, targets:targets.map(u => {
+      const i = selected.units.indexOf(u);
+      return { slot:u.slot, alreadyMoved:u.actedAt != null && u.actedAt < tick,
+        normal:speed(great ? alternate : selected,i), great:speed(great ? selected : alternate,i) };
+    }) };
+  }
+
   // Compare one Miriam at a time. Only the user's chosen cast is applied.
   function hammerVariants(input, selected, strict = false) {
     const active = input.teams[0].units;
     const slots = active.flatMap((unit,i) => unit.hammer ? [i] : []);
     if (!slots.length) return [];
-    const elsharions = active.flatMap((unit,i) =>
-      unit.monsterId === ELSHARION && !unit.passiveOff ? [i] : []);
-    if (!elsharions.length) return [];
+    const recipients = active.flatMap((unit,i) =>
+      (unit.monsterId === ELSHARION && !unit.passiveOff) ||
+      (unit.monsterId === engine.CHILLING && unit.chilling && unit.chilling !== 'off') ? [i] : []);
+    if (!recipients.length) return [];
     return slots.map(slot => {
       const other = structuredClone(input);
       const great = active[slot].hammer === 3;
@@ -131,12 +155,12 @@ const SwTune = (() => {
       const alternate = tune(other,strict);
       const normalPlan = great ? alternate : selected;
       const greatPlan = great ? selected : alternate;
-      return { slot, great, targets:elsharions.map(index => ({
+      return { slot, great, targets:recipients.map(index => ({
         index, normal:normalPlan.rows?.[index].speed, great:greatPlan.rows?.[index].speed,
       })) };
     });
   }
 
-  return { mirror, startSpeeds, teamPlusAtSpeed, tune, hammerVariants };
+  return { mirror, startSpeeds, teamPlusAtSpeed, tune, hammerPreview, hammerVariants };
 })();
 if (typeof module !== 'undefined') module.exports = SwTune;

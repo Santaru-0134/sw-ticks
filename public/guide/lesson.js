@@ -4,7 +4,7 @@
   const icon = key => `<svg class="icon" aria-hidden="true"><use href="#i-${key}"/></svg>`;
   const portrait = unit => `<img src="../portraits/${unit.monsterId}.png" class="emblem" alt="">`;
   const percent = n => (n/1000).toFixed(2).replace('.',',') + '%';
-  const lesson = SwWorkspace.example('megan');
+  const lesson = SwWorkspace.lessonBattle();
   let run = SwTicks.simulate(lesson);
   const cut = SwWorkspace.inspect(lesson,run);
   const first = run.turns[0].tick, last = cut.enemy.tick;

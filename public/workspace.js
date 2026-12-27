@@ -5,36 +5,11 @@ const SwWorkspace = (() => {
   const battle = typeof module !== 'undefined' ? require('./battle') : SwBattle;
   const catalog = typeof module !== 'undefined' ? require('./catalog') : SwCatalog;
 
-  function example(id) {
-    if (id === 'megan') {
-      const sample = battle.openSession('?practice=megan').load();
-      for (const team of sample.teams) {
-        for (const unit of team.units) unit.name = catalog.byId.get(unit.monsterId).nameRu;
-      }
-      return sample;
+  function lessonBattle() {
+    const sample = battle.openSession('?practice=megan').load();
+    for (const team of sample.teams) {
+      for (const unit of team.units) unit.name = catalog.byId.get(unit.monsterId).nameRu;
     }
-    const sample = battle.empty();
-    const [us, them] = sample.teams;
-    const member = (id, name, plus, swift) => ({
-      ...catalog.select(catalog.byId.get(id)), name, plus, swift,
-    });
-    if (id === 'elsharion') {
-      us.units.push(member(26811, 'Адриана', 172, false), member(25812, 'Мириам', 171, false),
-        member(19214, 'Эльцарион', 105, false));
-      them.units.push(member(13912, 'Клара', 148, false));
-      battle.applySkill(sample, { side:0, slot:0 }, 16611);
-      battle.applySkill(sample, { side:0, slot:1 }, 15607);
-      return sample;
-    }
-    if (id !== 'siege') throw new RangeError('Неизвестный пример');
-    us.lead = 28;
-    them.lead = 24;
-    us.units.push({ ...member(20711, 'Чиллинг', 216, true), chilling: 'both' },
-      { ...member(29012, 'Ечжи', 195, true), artifact:24 },
-      { ...member(18311, 'Михянг', 164, false), artifact:24 });
-    them.units.push(member(19613, 'Циклид', 212, true));
-    battle.applySkill(sample, { side:0, slot:0 }, 11506);
-    battle.applySkill(sample, { side:0, slot:1 }, 18727, { side:0, slot:2 });
     return sample;
   }
 
@@ -144,6 +119,6 @@ const SwWorkspace = (() => {
     return opening;
   }
 
-  return { history, packs, PacksChanged, example, inspect };
+  return { history, packs, PacksChanged, lessonBattle, inspect };
 })();
 if (typeof module !== 'undefined') module.exports = SwWorkspace;

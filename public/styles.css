@@ -207,7 +207,7 @@ select option { background:var(--panel) }
 .learn span { margin-left:auto; color:var(--muted); font-size:13px }
 .learn .icon:last-child { width:16px; color:var(--muted) }
 .learn:hover { border-color:#535660 }
-#empty p { margin:16px 0 22px; line-height:1.6; color:var(--muted) }
+#empty p { margin:16px 0 0; line-height:1.6; color:var(--muted) }
 #error,.remove { color:var(--red) }
 footer { justify-content:space-between; margin:40px 0 0; padding:20px 0 24px; border-top:1px solid var(--line); color:var(--dim); font-size:12px }
 
@@ -798,3 +798,6 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
 .hammer-note { background:var(--field); border-radius:10px; padding:12px; margin:12px 0 0; font-size:13px; overflow-wrap:anywhere }
 .hammer-note p { margin:5px 0 }
 .hammer-note small { color:var(--muted); font-size:12px }
+.hammer-preview:empty { display:none }
+.hammer-preview { background:var(--field); border-radius:10px; padding:10px 12px; font-size:13px; line-height:1.5; overflow-wrap:anywhere }
+.hammer-preview div { margin-top:4px; font-variant-numeric:tabular-nums }

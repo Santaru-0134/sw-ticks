@@ -3,7 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { empty, restore, save } = require('../public/battle');
 const { simulate, opening, frameSpeed } = require('../public/engine');
-const { history, packs, example, inspect } = require('../public/workspace');
+const { history, packs, inspect } = require('../public/workspace');
+
+const example = require('../tools/battles');
 
 const check = battle => inspect(battle, simulate(battle));
 function storage() {

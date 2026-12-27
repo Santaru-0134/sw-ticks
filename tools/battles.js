@@ -1,5 +1,32 @@
 // Regression inputs for the simulator and old local saves. Never loaded on the site.
 function exampleBattle(kind = 'atb') {
+  if (kind === 'megan') return require('../public/workspace').lessonBattle();
+  if (kind === 'siege' || kind === 'elsharion') {
+    const battle = require('../public/battle');
+    const catalog = require('../public/catalog');
+    const sample = battle.empty();
+    const [us, them] = sample.teams;
+    const member = (id, name, plus, swift) => ({
+      ...catalog.select(catalog.byId.get(id)), name, plus, swift,
+    });
+    if (kind === 'elsharion') {
+      us.units.push(member(26811, 'Адриана', 172, false), member(25812, 'Мириам', 171, false),
+        member(19214, 'Эльцарион', 105, false));
+      them.units.push(member(13912, 'Клара', 148, false));
+      battle.applySkill(sample, { side:0, slot:0 }, 16611);
+      battle.applySkill(sample, { side:0, slot:1 }, 15607);
+      return sample;
+    }
+    us.lead = 28;
+    them.lead = 24;
+    us.units.push({ ...member(20711, 'Чиллинг', 216, true), chilling: 'both' },
+      { ...member(29012, 'Ечжи', 195, true), artifact:24 },
+      { ...member(18311, 'Михянг', 164, false), artifact:24 });
+    them.units.push(member(19613, 'Циклид', 212, true));
+    battle.applySkill(sample, { side:0, slot:0 }, 11506);
+    battle.applySkill(sample, { side:0, slot:1 }, 18727, { side:0, slot:2 });
+    return sample;
+  }
   if (kind === 'konamiya') {
     return {
       mode: 'normal',

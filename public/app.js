@@ -536,6 +536,22 @@
     else unit.passiveOff = true;
   }
 
+  function hammerPreview(draft, result, side, slot) {
+    if (!result) return '';
+    const preview = SwTune.hammerPreview(draft, result, side, slot);
+    if (!preview) return '';
+    if (preview.tick === null) return 'В первых 16 ходах нет тика после S2 Мириам.';
+    if (!preview.targets.length) return 'В этой команде GREAT не меняет SPD. Щит влияет на скорость через пассивки Эльцариона и Чиллинга.';
+    const great = draft.teams[side].units[slot].hammer === 3;
+    const value = (n,chosen) => chosen ? `<b class="green">${fmt(n)}</b>` : fmt(n);
+    const rows = preview.targets.map(t => {
+      const speed = t.normal === t.great ? `оба варианта — ${fmt(t.normal)}` :
+        `S2 — ${value(t.normal,!great)}, GREAT — ${value(t.great,great)}`;
+      return `<div>${escape(memberLabel(side,t.slot))} · ${speed} SPD${t.alreadyMoved ? ' (первый ход уже был)' : ''}</div>`;
+    });
+    return `<b>После S2 Мириам · тик ${preview.tick}</b>${rows.join('')}`;
+  }
+
   function passiveControls(unit,team) {
     const passive = SwPassives.definition(unit);
     const hammer = unit.monsterId === SwPassives.MIRIAM ? `<label>S2 Мириам
@@ -543,7 +559,7 @@
         <option value="0">Не применять</option>
         <option value="2">Обычный · 2 хода</option>
         <option value="3">GREAT · 3 хода</option>
-      </select></label>` : '';
+      </select></label><div class="hammer-preview" aria-live="polite"></div>` : '';
     const check = (key,title) => `<label><input type="checkbox" data-field="${key}" ${unit[key] ? 'checked' : ''}>${title}</label>`;
     const hasElsharion = team.units.some(u => u.monsterId === SwPassives.ELSHARION);
     const runes = hasElsharion || team.units.some(u => u.monsterId === CHILLING) ? `<fieldset>
@@ -1016,6 +1032,8 @@
         const frame = result.frames.find(f => f.remaining[index]);
         if (frame) preview.textContent = fmt(frameSpeed(result.units[index],frame,index));
       } catch (error) { warning = error.message; }
+      const hammer = root.querySelector('.hammer-preview');
+      if (hammer) hammer.innerHTML = hammerPreview(draft, result, side, slot);
       root.querySelector('[data-draft-formula]').innerHTML = speedSummary(side, slot, draft, result);
       preview.closest('.preview').hidden = preview.textContent === '—';
       root.querySelector('[role=alert]').textContent = warning;
@@ -1152,6 +1170,10 @@
       const start = frameSpeed(u, run.frames[0], i);
       const active = run.frames.find(f => f.remaining[i]);
       const underBuff = active ? frameSpeed(u, active, i) : null;
+      const afterHammer = u.elsharion || u.passive ? run.turns
+        .filter(f => f.hammer && run.units[f.actor].side === side && run.frames[f.tick+1])
+        .map(f => `<div><dt>После ${f.hammer === 3 ? 'GREAT' : 'S2'} Мириам · тик ${f.tick+1}</dt>
+          <dd>${fmt(frameSpeed(u,run.frames[f.tick+1],i))} SPD</dd></div>`).join('') : '';
       const slow = run.frames.find(f => f.slowed[i]);
       const gain = RATES[config.mode];
       const lead = leaderBonus(u, team);
@@ -1172,7 +1194,8 @@
         <dl>
           <div><dt>Артефакты SPD UP</dt><dd>+${u.artifact ?? 0}%</dd></div>
           <div><dt>Эффект бафа SPD</dt><dd>+${u.buffPercent}%</dd></div>
-          <div><dt>SPD под бафом</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
+          <div><dt>SPD под бафом${active ? ' · тик ' + active.tick : ''}</dt><dd>${underBuff === null ? '—' : fmt(underBuff)}</dd></div>
+          ${afterHammer}
           ${slow ? `<div><dt>SPD под замедлением</dt><dd>${fmt(frameSpeed(u,slow,i))}</dd></div>
           <div><dt>ATB за тик под замедлением</dt><dd>${percent(frameSpeed(u,slow,i) * gain)}</dd></div>` : ''}
           <div><dt>ATB за тик на старте</dt><dd>${percent(start * gain)}</dd></div>
@@ -1279,7 +1302,8 @@
     const spd = n => n == null ? 'нет подбора' : n + ' SPD';
     return SwTune.hammerVariants(config,result,strict).map(({slot,great,targets}) =>
       `<div class="hammer-note"><b>${escape(memberLabel(0,slot))} · ${great ? 'выбран GREAT' : 'выбран обычный S2'}</b>
-      ${targets.map(t => `<p>${escape(memberLabel(0,t.index))} в бою · обычный S2 — ${spd(t.normal)}, GREAT — ${spd(t.great)}.</p>`).join('')}
+      ${targets.map(t => `<p>${escape(memberLabel(0,t.index))} · нужно на старте · ${t.normal === t.great ?
+        'оба варианта — ' + spd(t.normal) : 'обычный S2 — ' + spd(t.normal) + ', GREAT — ' + spd(t.great)}.</p>`).join('')}
       <small>GREAT срабатывает с вероятностью 30%. Вариант меняется в настройках Мириам.</small></div>`
     ).join('');
   }
@@ -1315,12 +1339,9 @@
       <button data-action="load-pack" data-index="${i}">${icon('folder')}${escape(name)}</button>
       <button data-action="forget" data-index="${i}" aria-label="Удалить пачку ${escape(name)}">${icon('remove')}</button>
       </div>`).join('');
-    modal('Мои пачки',`<div class="menu">
-      ${rows || `<p>${names ? 'Сохранённые на этом устройстве команды появятся здесь.' : 'Локальные сохранения недоступны.'}</p>`}
-      <h3>Примеры</h3>
-      <button data-action="example" data-example="megan">${emblem({monsterId:15911})}Меган и Лушен против Клары</button>
-      <button data-action="example" data-example="siege">${emblem({monsterId:20711})}Осада против Циклид</button>
-      <button data-action="example" data-example="elsharion">${emblem({monsterId:19214})}Эльцарион и Мириам · обычный S2 или GREAT</button></div>`);
+    const empty = names ? 'Здесь появятся пачки, которые ты сохранишь в этом браузере.' :
+      'Локальные сохранения недоступны.';
+    modal('Мои пачки', `<div class="menu">${rows || `<p>${empty}</p>`}</div>`);
   }
 
   function savePack() {
@@ -1429,7 +1450,6 @@
       case 'options': return options();
       case 'save': return savePack();
       case 'packs': return library();
-      case 'example': return replaceBattle(SwWorkspace.example(button.dataset.example));
       case 'forget': {
         const index = Number(button.dataset.index);
         modal('Удалить сохранённую пачку?', `<p>«${escape(visiblePacks.names[index])}». Текущий расчёт останется без изменений.</p>

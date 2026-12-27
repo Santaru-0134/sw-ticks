@@ -146,3 +146,31 @@ test('invalid starting effects are rejected', () => {
   battle.teams[0].units[1].chilling = 'unknown';
   assert.throws(() => simulate(battle), /Chilling/);
 });
+
+test('a teammate’s rune shield affects Chilling and Elsharion on the same side only', () => {
+  const chilling = { monsterId:20711, base:101, plus:165, chilling:'none' };
+  const ally = { monsterId:19214, base:100, plus:20, runeShield:true };
+  const c = { mode:'normal', teams:[
+    { tower:15, units:[chilling, ally] },
+    { tower:15, units:[{ base:103, plus:171 }, { ...chilling }] },
+  ] };
+  const { units, turns, frames } = simulate(c);
+  assert.deepEqual(frames[0].stacks, [1, 2, 0, 0]);
+  assert.deepEqual(units.map((u,i) => frameSpeed(u,frames[0],i)), [301, 145, 290, 282]);
+  assert.equal(turns[0].actor, 0);
+  assert.deepEqual(turns.filter(f => f.actor === 0).slice(0,4).map(f => f.stacks[0]), [1,1,1,0]);
+  chilling.chilling = 'off';
+  assert.equal(simulate(c, 1).turns[0].actor, 2);
+});
+
+test('own Will and team Shield combine with legacy presets without duplicate stacks', () => {
+  const u = { monsterId:20711, base:101, plus:165, chilling:'none', will:true };
+  const other = { ...u, will:false, chilling:'shield' };
+  const c = { mode:'normal', teams:[{ units:[u, other] }, { units:[] }] };
+  assert.deepEqual(simulate(c, 1).frames[0].stacks, [2,1]);
+  Object.assign(u, { chilling:'both', runeShield:true });
+  assert.deepEqual(simulate(c, 1).frames[0].stacks, [2,1]);
+  other.chilling = 'none';
+  delete u.runeShield;
+  assert.deepEqual(simulate(c, 1).frames[0].stacks, [2,1]);
+});

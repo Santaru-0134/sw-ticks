@@ -105,6 +105,20 @@ test('malformed saves cannot silently replace a team with an empty one', () => {
   assert.throws(()=>packs(disk).add(' ',example('megan')));
 });
 
+test('a stale pack index cannot open or delete a different save, even with the same name', () => {
+  const disk = storage();
+  packs(disk).add('Арена', example('megan'));
+  const firstTab = packs(disk);
+  packs(disk).add('Арена', example('siege'));
+  assert.throws(() => firstTab.get(0), /Список пачек изменился/);
+  assert.throws(() => firstTab.remove(0), /Список пачек изменился/);
+  assert.equal(packs(disk).names.length, 2);
+  assert.deepEqual(packs(disk).get(0), example('siege'));
+  assert.deepEqual(packs(disk).get(1), example('megan'));
+  packs(disk).remove(1);
+  assert.deepEqual(packs(disk).get(0), example('siege'));
+});
+
 test('undo groups typing and can reverse loading, editing and clearing a pack', () => {
   const stack = history();
   const battle = example('megan');

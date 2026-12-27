@@ -196,6 +196,41 @@ test('pushback can prevent a cut and leaves any overflow above the amount remove
   assert.equal(opening(c, run).status, 'clear');
 });
 
+test('after pushback +1 SPD can win an empty tick instead of chasing the opponent on the next one', () => {
+  const c = battle([320, 204], [306]);
+  c.teams[0].units[0].boost = -50;
+  const run = simulate(c, 2);
+  assert.deepEqual(run.frames[7].bars.slice(1), [99960, 99940]);
+  assert.equal(run.frames[7].actor, -1);
+  assert.equal(run.turns[1].tick, 8);
+  const hint = opening(c, run);
+  assert.equal(hint.increase, 1);
+  assert.equal(hint.earlierTick, 7);
+  assert.equal(hint.tieIncrease, undefined);
+  c.teams[0].units[1].plus += hint.increase;
+  const after = simulate(c, 2);
+  assert.deepEqual(after.turns.map(f => [f.actor, f.tick]), [[0, 5], [1, 7]]);
+  assert.deepEqual(after.frames[7].bars.slice(1), [100450, 99940]);
+});
+
+test('earlier tick advice weights only ticks under SPD UP in each mode', () => {
+  for (const [mode, ally, opponent, tick] of [
+    ['normal', 183, 301, 7], ['rta', 164, 285, 35], ['raid', 176, 299, 11],
+  ]) {
+    const c = battle([320, ally], [opponent], mode);
+    const [opener, follower] = c.teams[0].units;
+    Object.assign(opener, { boost: -50, buffTurns: 2 });
+    follower.artifact = 23;
+    const hint = opening(c, simulate(c, 2));
+    assert.equal(hint.increase, 3, mode);
+    follower.plus += 2;
+    assert.equal(simulate(c, 2).turns[1].actor, 2);
+    follower.plus++;
+    const second = simulate(c, 2).turns[1];
+    assert.deepEqual([second.tick, second.actor, second.tie], [tick, 1, false]);
+  }
+});
+
 test('fractional pushback and a simultaneous speed buff go to opposite teams', () => {
   const c = battle([300, 240], [298]);
   Object.assign(c.teams[0].units[0], { boost: -17.25, buffTurns: 2 });

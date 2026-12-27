@@ -410,7 +410,7 @@
     calculate(true);
   }
 
-  const chillingOptions = { off: 'Выкл.', none: 'Без бафов', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
+  const chillingOptions = { off: 'Выкл.', none: 'Вкл.', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
   function chillingControls(u, context) {
     if (u.monsterId !== CHILLING) return '';
     return `<div class="chilling">
@@ -489,13 +489,12 @@
     const passive = SwPassives.definition(u);
     if (passive && (!u.hammer || u.passiveOff)) extra.push(u.passiveOff ? 'Пассивка выкл.' : passive.speed ? `+${passive.speed} SPD` :
       u.monsterId === SwPassives.MIRIAM ? 'Баф SPD +10 п. п.' : '+5 SPD за баф');
-    if (u.will) extra.push('Will');
-    if (u.runeShield) extra.push('Shield');
+    const runes = SwTicks.startingRunes(u);
+    if (runes.will) extra.push('Will');
+    if (runes.shield) extra.push('Shield');
     if (u.leadOverride != null) extra.push(u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`);
     if (Number.isFinite(u.artifact) && u.artifact > 0) extra.push(`Арт. +${u.artifact}%`);
-    if (u.monsterId === CHILLING && u.chilling && u.chilling !== 'off') {
-      extra.push(u.chilling === 'none' ? 'Пассивка' : chillingOptions[u.chilling]);
-    }
+    if (u.monsterId === CHILLING && u.chilling === 'none') extra.push('Пассивка');
     const text = [...effects.map(e => e.hint), ...extra].join(' · ');
     const summary = row.querySelector('.effect-summary');
     const compact = effects.length + extra.length > 2;
@@ -546,11 +545,12 @@
         <option value="3">GREAT · 3 хода</option>
       </select></label>` : '';
     const check = (key,title) => `<label><input type="checkbox" data-field="${key}" ${unit[key] ? 'checked' : ''}>${title}</label>`;
-    const runes = team.units.some(u => u.monsterId === SwPassives.ELSHARION) ? `<fieldset>
-      <legend>Стартовые бафы для Эльцариона</legend>
-      ${check('will','Will · себе на 1 ход')}
+    const hasElsharion = team.units.some(u => u.monsterId === SwPassives.ELSHARION);
+    const runes = hasElsharion || team.units.some(u => u.monsterId === CHILLING) ? `<fieldset>
+      <legend>Стартовые бафы от рун</legend>
+      ${hasElsharion || unit.monsterId === CHILLING ? check('will','Will · себе на 1 ход') : ''}
       ${check('runeShield','Shield · команде на 3 хода')}
-      <small>Один щит от рун на каждого. Повторные комплекты не добавляют бафов.</small>
+      <small>Один щит от рун на каждого. Повторные комплекты не добавляют бафов.${unit.monsterId === CHILLING ? ' Если выбрал Will или Shield в пассивке, повторно отмечать их не нужно.' : ''}</small>
     </fieldset>` : '';
     if (!passive && !runes) return '';
     return `<div class="passive-controls">
@@ -799,6 +799,7 @@
         `${actorName(b)} ${position ? 'вклинивается' : 'забирает первый ход'}`;
       const diff = Number((gap/1000).toFixed(2));
       note = `Тик ${enemy.tick} · ${name(a)} отстаёт на ${diff ? fmt(diff) : 'менее 0,01'} п. п.`;
+      if (insight.earlierTick) note += ` С прибавкой успеет походить на тике ${insight.earlierTick}.`;
       if (tieIncrease) note += ` При +${tieIncrease} SPD решает приоритет.`;
       const row = $(`.team[data-side="0"] [data-slot="${a.slot}"]`);
       row.classList.add('conflict');
@@ -964,10 +965,15 @@
         <button data-action="down" ${slot===team.units.length-1 ? 'disabled' : ''}>${icon('down')}Ниже</button>
         <button class="remove" data-action="remove">${icon('remove')}Удалить</button>
       </div>
-      <button class="btn" data-action="formula">${icon('calc')}Расчёт боевой SPD</button>
+      <details><summary class="btn">${icon('calc')}Расчёт боевой SPD</summary>
+        <div data-draft-formula></div></details>
     </div>`);
     const root = $('#draft');
     const field = key => root.querySelector(`[data-field="${key}"]`);
+    const disclosure = root.querySelector('details');
+    disclosure.addEventListener('toggle', () => {
+      if (disclosure.open) disclosure.scrollIntoView({ block:'start' });
+    });
     root.querySelector('.unit-settings').hidden = false;
     field('buffTurns').disabled = !!locked;
     field('buffTurns').setAttribute('aria-description', hint || hints.buffTurns[1]);
@@ -1003,12 +1009,14 @@
       let warning = '';
       const preview = root.querySelector('.preview output');
       preview.textContent = '—';
+      let result;
       try {
-        const result = simulate(draft);
+        result = simulate(draft);
         const index = result.units.findIndex(u => u.side === side && u.slot === slot);
         const frame = result.frames.find(f => f.remaining[index]);
         if (frame) preview.textContent = fmt(frameSpeed(result.units[index],frame,index));
       } catch (error) { warning = error.message; }
+      root.querySelector('[data-draft-formula]').innerHTML = speedSummary(side, slot, draft, result);
       preview.closest('.preview').hidden = preview.textContent === '—';
       root.querySelector('[role=alert]').textContent = warning;
       root.querySelector('[data-commit]').disabled = !!warning || !!pending;
@@ -1085,6 +1093,15 @@
     root.addEventListener('click', event => {
       const btn = event.target.closest('button');
       if (!btn) return;
+      if (['up','down','replace'].includes(btn.dataset.action) &&
+          (pending || JSON.stringify(unit) !== JSON.stringify(original))) {
+        event.stopPropagation();
+        const alert = root.querySelector('[role=alert]');
+        alert.textContent = alert.textContent || (pending ? 'Сначала выбери цель или отмени выбор навыка.' :
+          'Сначала примени изменения или закрой окно без сохранения.');
+        alert.scrollIntoView({block:'center'});
+        return;
+      }
       if (btn.dataset.action === 'passive') {
         event.stopPropagation();
         togglePassive(unit);
@@ -1126,9 +1143,8 @@
     refresh();
   }
 
-  function details(side, slot) {
-    selectedUnit = { side, slot };
-    const team = config.teams[side], unit = team.units[slot];
+  function speedSummary(side, slot, config, run) {
+    const team = config.teams[side];
     const u = run?.units.find(u => u.side === side && u.slot === slot);
     let summary = '<p>Заполни корректно параметры команд, чтобы увидеть расчёт.</p>';
     if (u) {
@@ -1168,6 +1184,13 @@
         ${next ? `<p>Для заполнения шкалы на тик раньше без эффектов нужно ${next} SPD в бою, ещё <b>${next-(u.passive ? u.speed : start)} SPD</b>.</p>` : ''}
         ${u.actedAt === null ? '<p>Прочерк означает, что событие не произошло за 16 ходов.</p>' : ''}`;
     }
+    return summary;
+  }
+
+  function details(side, slot) {
+    selectedUnit = { side, slot };
+    const team = config.teams[side], unit = team.units[slot];
+    const summary = speedSummary(side, slot, config, run);
     modal(unit.name.trim() || 'Монстр', summary + `
       <h3>Приоритет при равной шкале</h3>
       <div class="actions">
@@ -1283,9 +1306,11 @@
       <button class="btn primary" data-action="confirm-tune">${icon('check')}Применить подбор</button>${help}`);
   }
 
+  // Indices belong to the exact list that the player saw.
+  let visiblePacks;
   function library() {
-    let names;
-    try { names = SwWorkspace.packs().names; } catch { names = null; }
+    try { visiblePacks = SwWorkspace.packs(); } catch { visiblePacks = null; }
+    const names = visiblePacks?.names;
     const rows = names?.map((name,i) => `<div class="saved">
       <button data-action="load-pack" data-index="${i}">${icon('folder')}${escape(name)}</button>
       <button data-action="forget" data-index="${i}" aria-label="Удалить пачку ${escape(name)}">${icon('remove')}</button>
@@ -1407,7 +1432,7 @@
       case 'example': return replaceBattle(SwWorkspace.example(button.dataset.example));
       case 'forget': {
         const index = Number(button.dataset.index);
-        modal('Удалить сохранённую пачку?', `<p>Текущий расчёт останется без изменений.</p>
+        modal('Удалить сохранённую пачку?', `<p>«${escape(visiblePacks.names[index])}». Текущий расчёт останется без изменений.</p>
           <div class="actions"><button data-action="packs">Отмена</button>
           <button class="remove" data-action="delete-pack" data-index="${index}">Удалить</button></div>`);
         break;
@@ -1415,11 +1440,16 @@
       case 'load-pack':
       case 'delete-pack': {
         try {
-          const store = SwWorkspace.packs();
-          if (action === 'load-pack') return replaceBattle(store.get(+button.dataset.index));
-          store.remove(+button.dataset.index);
+          if (action === 'load-pack') return replaceBattle(visiblePacks.get(+button.dataset.index));
+          visiblePacks.remove(+button.dataset.index);
           library();
-        } catch { modal('Пачка недоступна','<p>Не удалось прочитать или изменить сохранение.</p>'); }
+        } catch (error) {
+          if (error instanceof SwWorkspace.PacksChanged) {
+            return modal(error.message, `<p>Действие отменено. Открой обновлённый список и выбери пачку ещё раз.</p>
+              <button class="btn" data-action="packs">Мои пачки</button>`);
+          }
+          modal('Пачка недоступна','<p>Не удалось прочитать или изменить сохранение.</p>');
+        }
         break;
       }
       case 'add-other': {
@@ -1439,7 +1469,6 @@
         return render();
       case 'another': dialog.close(); return pick(1,config.teams[1].units.length);
       case 'edit': return editUnit(side,+button.closest('.unit').dataset.slot);
-      case 'formula': return details(selectedUnit.side,selectedUnit.slot);
       case 'replace': dialog.close(); return pick(selectedUnit.side,selectedUnit.slot);
       case 'guided':
         dialog.close();

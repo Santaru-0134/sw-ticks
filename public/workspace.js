@@ -64,24 +64,35 @@ const SwWorkspace = (() => {
   }
 
   const key = 'sw-ticks.packs.v1';
+  class PacksChanged extends Error {}
+
   function packs(storage = localStorage) {
-    const items = JSON.parse(storage.getItem(key) ?? '[]');
+    const read = () => storage.getItem(key) ?? '[]';
+    const snapshot = read();
+    const items = JSON.parse(snapshot);
     if (!Array.isArray(items) || items.some(item => typeof item?.name !== 'string')) {
       throw new Error('Не удалось прочитать список пачек');
+    }
+    // Names need not be unique. Indices only identify saves in this snapshot.
+    function checkSnapshot() {
+      if (read() !== snapshot) throw new PacksChanged('Список пачек изменился');
     }
     return {
       names: items.map(item => item.name),
       get(index) {
+        checkSnapshot();
         const config = battle.restore({ getItem: () => JSON.stringify(items[index].config) });
         if (!config.teams.some(team => team.units.length)) throw new Error('Не удалось открыть пачку');
         return config;
       },
       add(name, config) {
         if (!name.trim() || !config.teams.some(team => team.units.length)) throw new Error('Пустая пачка');
+        checkSnapshot();
         const next = [{ name:name.trim(), config }, ...items];
         storage.setItem(key, JSON.stringify(next));
       },
       remove(index) {
+        checkSnapshot();
         storage.setItem(key, JSON.stringify(items.filter((_,i) => i !== index)));
       },
     };
@@ -133,6 +144,6 @@ const SwWorkspace = (() => {
     return opening;
   }
 
-  return { history, packs, example, inspect };
+  return { history, packs, PacksChanged, example, inspect };
 })();
 if (typeof module !== 'undefined') module.exports = SwWorkspace;

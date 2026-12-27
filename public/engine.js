@@ -71,13 +71,20 @@ const SwTicks = (() => {
     return { buffPercent, buffedSpeed: speed * (100 + buffPercent) / 100 };
   }
 
-  function chillingState(unit, parts) {
+  // Merge the original Chilling presets with the individual rune checkboxes.
+  function startingRunes(unit) {
+    const preset = unit.monsterId === CHILLING && unit.chilling;
+    return {
+      will: !!unit.will || preset === 'will' || preset === 'both',
+      shield: !!unit.runeShield || preset === 'shield' || preset === 'both',
+    };
+  }
+
+  function chillingState(unit, parts, will, shield) {
     if (unit.monsterId !== CHILLING || !unit.chilling || unit.chilling === 'off') return null;
     if (!['none', 'will', 'shield', 'both'].includes(unit.chilling)) {
       throw new RangeError('Проверь параметры пассивки Chilling');
     }
-    const will = unit.chilling === 'will' || unit.chilling === 'both';
-    const shield = unit.chilling === 'shield' || unit.chilling === 'both';
     const raw = Math.round(parts.raw * 10000);
     const perBuff = Math.round(CHILLING_SPD_PER_BUFF * 10000);
     const speeds = Array.from({ length: 5 }, (_, n) => Math.ceil((raw + n * perBuff) / 10000));
@@ -105,6 +112,8 @@ const SwTicks = (() => {
         throw new RangeError(`На каждой стороне может быть до ${MAX_UNITS} монстров`);
       }
       const miriam = passives.has(team,passives.MIRIAM);
+      const runes = team.units.map(startingRunes);
+      const teamShield = runes.some(r => r.shield);
       return team.units.map((unit, slot) => {
         for (const key of ['passiveOff','will','runeShield']) {
           if (unit[key] != null && typeof unit[key] !== 'boolean') throw new RangeError('Проверь пассивку и стартовые бафы');
@@ -115,7 +124,7 @@ const SwTicks = (() => {
         const elsharion = unit.monsterId === passives.ELSHARION && passives.enabled(unit);
         const flatPassive = passives.enabled(unit) ? passives.definition(unit).speed || 0 : 0;
         const parts = speedParts(unit, team);
-        const passive = chillingState(unit, parts);
+        const passive = chillingState(unit, parts, runes[slot].will, teamShield);
         const step = (parts.speed + flatPassive) * gain;
         const boostATB = hundredths(unit.boost ?? 0, -100, 100, 'Изменение шкалы хода') * 10;
         const buff = speedBuff(parts.speed + flatPassive, unit.artifact, miriam);
@@ -305,12 +314,22 @@ const SwTicks = (() => {
     const gap = scaledGap / SCALE;
     // The pending ally has never reset. Weight each extra rune SPD
     // by this recipient's actual speed modifier on each tick.
-    let weight = enemy.tick * SCALE;
-    for (let t = 1; t <= enemy.tick; t++) {
-      weight += speedModifier(units[ally], frames[t].remaining[ally], frames[t].slowed[ally]);
+    const gain = rate(config.mode);
+    let prevGain = 0;
+    for (let t = 1; t < enemy.tick; t++) {
+      prevGain += gain * (SCALE + speedModifier(units[ally], frames[t].remaining[ally], frames[t].slowed[ally]));
     }
-    const gainPerSpeed = rate(config.mode) * weight;
-    const increase = Math.floor(scaledGap / gainPerSpeed) + 1;
+    const gainPerSpeed = prevGain + gain * (SCALE + speedModifier(units[ally], enemy.remaining[ally], enemy.slowed[ally]));
+    const sameTick = Math.floor(scaledGap / gainPerSpeed) + 1;
+    let increase = sameTick;
+    // A pushback may leave an empty tick before the enemy acts. Reaching
+    // 100% there is enough. An unplayed ally has not lost any ATB before
+    // the first enemy turn, so only the last empty tick needs checking.
+    const prev = frames[enemy.tick - 1];
+    if (prev.tick > 0 && prev.actor === -1) {
+      const missing = Math.round((FULL - prev.bars[ally]) * SCALE);
+      increase = Math.min(sameTick, Math.ceil(missing / prevGain));
+    }
     const result = { status: 'cut', position, enemy, ally, gap, increase: null };
     if (units[ally].plus + increase > MAX_PLUS) return result;
 
@@ -321,8 +340,9 @@ const SwTicks = (() => {
       f.tick === turns[i].tick && f.actor === turns[i].actor);
     if (unchanged && check[position].actor === ally && !check[position].tie) {
       result.increase = increase;
+      if (check[position].tick < enemy.tick) result.earlierTick = check[position].tick;
       // Keep recommending a strict lead, but flag a verified, cheaper tie.
-      if (increase > 1 && scaledGap % gainPerSpeed === 0) {
+      if (increase === sameTick && increase > 1 && scaledGap % gainPerSpeed === 0) {
         trial.teams[0].units[units[ally].slot].plus--;
         const tied = simulate(trial, position + 1).turns;
         const last = tied[position];
@@ -336,7 +356,7 @@ const SwTicks = (() => {
   }
 
   return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING, SPD_DOWN,
-    leaderBonus, speedParts, speedBuff, frameSpeed, passiveBonus, minSpeed, targets, simulate, opening });
+    leaderBonus, speedParts, speedBuff, frameSpeed, passiveBonus, startingRunes, minSpeed, targets, simulate, opening });
 })();
 
 if (typeof module !== 'undefined') module.exports = SwTicks;

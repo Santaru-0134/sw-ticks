@@ -40,6 +40,17 @@ const SwTicks = (() => {
     return unit.leadOverride ?? team.lead ?? 0;
   }
 
+  function scaledSpeed(base, flat, swift, leadBP, towerBP) {
+    const scaled = base * (10_000 + leadBP + towerBP + (swift ? 2500 : 0));
+    const raw = (scaled + flat * 10_000) / 10_000;
+    return {raw,speed:Math.ceil(raw)};
+  }
+  // A temporary change to the base keeps the original flat rune SPD.
+  function rescaleBase(unit,team,delta) {
+    return scaledSpeed(unit.base + delta, unit.flat, unit.swift, Math.round(100*leaderBonus(unit,team)),
+      Math.round(100*(team.tower ?? 0)));
+  }
+
   // "plus" is the green stat as displayed, including the rounded Swift bonus.
   function speedParts(unit, team = {}) {
     const { base, plus, swift = false } = unit;
@@ -53,9 +64,7 @@ const SwTicks = (() => {
     const flat = plus - displayedSwift;
     if (flat < 0) throw new RangeError(`Для Swift при базе ${base} нужно хотя бы +${displayedSwift} SPD`);
     // Keep base scaling exact until the single final round-up.
-    const scaled = base * (10_000 + leadBP + towerBP + (swift ? 2500 : 0));
-    const raw = (scaled + flat * 10_000) / 10_000;
-    return { displayedSwift, flat, raw, speed: Math.ceil(raw) };
+    return { displayedSwift, flat, ...scaledSpeed(base,flat,swift,leadBP,towerBP) };
   }
 
   function minSpeed(mode, ticks) {
@@ -164,6 +173,33 @@ const SwTicks = (() => {
     return baseAtTick(unit,frame.stacks[i]) * (SCALE + speedModifier(unit, frame.remaining[i], frame.slowed[i])) / SCALE;
   }
 
+  // Both entry points accumulate in the same integer units and round only
+  // at the public boundary. The Advanced clock may also have inactive actors.
+  function naturalGain(base, gain, modifier) {
+    return base * gain * (SCALE + modifier);
+  }
+  function changeBar(bars, i, amount) {
+    const delta = Math.max(-bars[i], amount);
+    bars[i] += delta;
+    return delta;
+  }
+
+  function prepareUnits(config) {
+    const units = prepare(config);
+    const gain = rate(config.mode);
+    const stacks = units.map(u => u.passive?.initial ?? 0);
+    const tracker = passives.createTracker(units);
+    tracker?.update(stacks,units.map(() => 0));
+    units.forEach((unit,i) => {
+      if (!unit.elsharion) return;
+      const start = baseAtTick(unit,stacks[i]);
+      unit.step = start * gain;
+      unit.soloTicks = Math.ceil(FULL / unit.step);
+      unit.buffedSpeed = start * (100 + unit.buffPercent) / 100;
+    });
+    return { units, stacks, tracker, gain };
+  }
+
   // Input order is the fallback priority for equal ATB. Never sort in place.
   function chooseActor(bars) {
     let actor = -1;
@@ -183,17 +219,14 @@ const SwTicks = (() => {
     const deltas = units.map((unit, i) => {
       if (unit.side !== side || !targets(target, side, unit.slot)) return 0;
       // Pushback cannot remove this tick's natural gain, even on an empty bar.
-      const delta = Math.max(-bars[i], previous.boost * SCALE);
-      bars[i] += delta;
-      return delta / SCALE;
+      return changeBar(bars, i, previous.boost * SCALE) / SCALE;
     });
     return { source, side, deltas };
   }
 
   function simulate(config, turnCount = 16) {
     integer(turnCount, 1, 32, 'Число ходов');
-    const units = prepare(config);
-    const gain = rate(config.mode);
+    const { units, stacks, tracker, gain } = prepareUnits(config);
     const bars = units.map(() => 0);
     // Both durations run on the recipient's turns. As in SWGT's modifier
     // grid, the last assignment wins only on the ticks it covers.
@@ -202,16 +235,6 @@ const SwTicks = (() => {
     const downLast = units.map(() => false);
     const remaining = units.map(() => 0);
     const slowed = units.map(() => 0);
-    const stacks = units.map(u => u.passive?.initial ?? 0);
-    const tracker = passives.createTracker(units);
-    tracker?.update(stacks,remaining);
-    units.forEach((unit,i) => {
-      if (!unit.elsharion) return;
-      const start = baseAtTick(unit,stacks[i]);
-      unit.step = start * gain;
-      unit.soloTicks = Math.ceil(FULL / unit.step);
-      unit.buffedSpeed = start * (100 + unit.buffPercent) / 100;
-    });
     const turnsTaken = units.map(() => 0);
     const snapshot = (tick, actor, appliedATB = null) => ({
       tick, actor, bars: bars.map(value => value / SCALE), remaining: remaining.slice(),
@@ -225,9 +248,8 @@ const SwTicks = (() => {
       const tick = frames.length;
       const appliedATB = applyATB(frames[tick - 1], units, bars);
       for (let i = 0; i < units.length; i++) {
-        const multiplier = SCALE + speedModifier(units[i], remaining[i], slowed[i]);
-        const step = baseAtTick(units[i],stacks[i]) * gain;
-        bars[i] += step * multiplier;
+        const modifier = speedModifier(units[i], remaining[i], slowed[i]);
+        bars[i] += naturalGain(baseAtTick(units[i], stacks[i]), gain, modifier);
         if (bars[i] >= FULL * SCALE) units[i].readyAt ??= tick;
       }
       const actor = chooseActor(bars);
@@ -349,7 +371,8 @@ const SwTicks = (() => {
     return result;
   }
 
-  return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING, SPD_DOWN,
+  const clock = Object.freeze({ SCALE, prepareUnits, baseAtTick, speedModifier, naturalGain, chooseActor, changeBar, rescaleBase });
+  return Object.freeze({ FULL, RATES, MAX_PLUS, MAX_UNITS, CHILLING, SPD_DOWN, clock,
     leaderBonus, speedParts, speedBuff, frameSpeed, passiveBonus, startingRunes, minSpeed, targets, simulate, opening });
 })();
 

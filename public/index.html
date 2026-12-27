@@ -6,21 +6,22 @@
   <meta name="theme-color" content="#101113">
   <title>Santaru Ticks — калькулятор тиков Summoners War</title>
   <link rel="icon" href="mark.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=1.1.3">
+  <link rel="stylesheet" href="styles.css?v=advanced1">
+  <link rel="stylesheet" href="views.css">
   <script defer src="skills.js?v=1.1.0"></script>
-  <script defer src="passives.js?v=1.1.3"></script>
-  <script defer src="engine.js?v=1.1.3"></script>
+  <script defer src="passives.js?v=advanced1"></script>
+  <script defer src="engine.js?v=advanced1"></script>
   <script defer src="tune.js?v=1.1.3"></script>
   <script defer src="monsters.js"></script>
   <script defer src="names-ru.js"></script>
   <script defer src="catalog.js?v=1.1.0"></script>
-  <script defer src="picker.js?v=1.1.0"></script>
-  <script defer src="battle.js?v=1.1.1"></script>
+  <script defer src="picker.js?v=advanced1"></script>
+  <script defer src="battle.js?v=advanced1"></script>
   <script defer src="guide.js?v=1.1.0"></script>
-  <script defer src="workspace.js?v=1.1.3"></script>
-  <script defer src="app.js?v=1.1.3"></script>
+  <script defer src="workspace.js?v=advanced1"></script>
+  <script defer src="app.js?v=advanced1"></script>
 </head>
-<body>
+<body data-advanced="on">
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.2 12.4 12 13 12 14m0 3h.01"/></symbol>
@@ -73,9 +74,14 @@
   <main class="wrap">
     <div class="heading" id="settings">
       <h1>Калькулятор тиков</h1>
+      <div id="view-switch" role="group" aria-label="Представление боя" hidden>
+        <button data-view="normal" aria-pressed="true">Обычный</button>
+        <button data-view="advanced" aria-pressed="false">Advanced</button>
+      </div>
       <div class="team-actions">
         <button data-action="undo" aria-label="Отменить" title="Отменить · Ctrl/⌘ + Z" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
-        <button data-action="save"><svg class="icon"><use href="#i-save"/></svg>Сохранить</button>
+        <button data-action="redo" aria-label="Повторить" title="Повторить · Ctrl/⌘ + Shift + Z" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
+        <button data-action="save" aria-label="Сохранить пачку"><svg class="icon"><use href="#i-save"/></svg>Сохранить</button>
         <button data-action="clear" title="Очистить обе команды" aria-label="Очистить обе команды"><svg class="icon" aria-hidden="true"><use href="#i-sweep"/></svg><span>Очистить</span></button>
         <button data-action="options" title="Действия с командами" aria-label="Действия с командами"><svg class="icon"><use href="#i-more"/></svg></button>
       </div>
@@ -86,6 +92,7 @@
       </div>
     </div>
     <noscript>Для расчёта включите JavaScript в браузере.</noscript>
+    <aside id="storage-warning" role="alert" hidden></aside>
     <aside id="practice" aria-label="Учебный бой" hidden>
       <div>
         <strong><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Учебный бой</strong>
@@ -96,6 +103,8 @@
     </aside>
     <aside id="dock" aria-label="Итог расчёта" hidden></aside>
     <div id="toast" role="status"></div>
+    <aside id="scenario-notice" hidden>События Advanced сохранены и не входят в этот расчёт. <button data-view="advanced">К ленте →</button></aside>
+    <section id="advanced" aria-label="Advanced" hidden></section>
     <div class="layout">
       <section class="setup" aria-label="Параметры команд">
         <div id="teams"></div>
@@ -276,9 +285,15 @@
         <p>Последний корректный состав сохраняется в этом браузере. Для нескольких вариантов выбери «Сохранить» и задай название. Открой их в «Моих пачках». Отменить правку можно стрелкой вверху или Ctrl/⌘ + Z до перезагрузки страницы.</p>
       </details>
       <details>
+        <summary>Как пользоваться Advanced</summary>
+        <p>Переключи представление в шапке. Состав и скорости общие. Обычный подбор проверяет только исходный бой. Дополнительные события сохраняются с пачкой и влияют только на ленту Advanced.</p>
+        <p>Выбери ячейку с ходом и нажми «Действие», чтобы изменить одно применение. В другой ячейке кнопка «Эффект» задаёт изменение для выбранного получателя. Привязка к тику сохраняет момент, а личный ход сдвигается вместе с монстром. Повторы и ротации доступны в редакторе.</p>
+        <p>«События» открывают список назначений, «Журнал» показывает срабатывания и их причины. Навигация с клавиатуры — стрелки, Enter и Escape. Сохрани отдельную пачку, чтобы попробовать другой исход.</p>
+      </details>
+      <details>
         <summary>Механика расчётов</summary>
         <h4>Боевая скорость и Swift</h4>
-        <p>Выбери общий бонус лидера в шапке команды. Тотем всегда даёт обеим сторонам 15% скорости.</p>
+        <p>Выбери общий бонус лидера в шапке команды. По умолчанию тотем даёт обеим сторонам 15% скорости. В Advanced его можно изменить для каждой стороны, значение сохраняется и в обычном расчёте.</p>
         <p>Swift даёт 25% базы. В зелёном числе этот бонус уже округлён вверх. Мы убираем округлённый бонус, затем складываем все проценты от базы, добавляем плоскую скорость с рун и округляем вверх один раз.</p>
         <p class="help-formula">Боевая SPD = ⌈база × (1 + лидер + тотем + Swift) + скорость с рун без Swift⌉</p>
         <p>В формуле проценты записаны долями единицы. Скорость с рун без Swift равна зелёному +SPD за вычетом ⌈база × 0,25⌉, если комплект надет. Без комплекта бонус Swift равен нулю. Скобки ⌈ ⌉ означают округление вверх.</p>
@@ -302,7 +317,7 @@
         <p>Введи зелёную скорость из игры и укажи стартовые бафы. Калькулятор добавит по 19,8 SPD за каждый баф до округления боевой скорости. Will и Shield вместе дают +39,6 SPD.</p>
         <p>Will действует до первого хода, Shield — три хода. Предполагаем, что щит не разбит. Баф SPD на всю команду на 2 хода у Chilling считается его вторым навыком и даёт два эффекта — скорость и шанс критического удара. Также учитываются бафы известных навыков на самом Чиллинге, включая ATK, DEF и щит от GREAT Мириам. Одинаковые бафы обновляются без удвоения. «В бою» показывает скорость на старте, «С бафом» — на первом тике под бафом SPD.</p>
         <h4>Ограничения симуляции</h4>
-        <p>Симуляция охватывает первые 16 ходов, до шести монстров с каждой стороны. Источник применяет навык один раз на первом ходу. Расчёт предполагает успешное применение. Не моделируются волны, решения ИИ, случайные дополнительные ходы и повторное применение навыка.</p>
+        <p>Обычный режим охватывает первые 16 ходов, до шести монстров с каждой стороны. Источник применяет навык один раз на первом ходу. Расчёт предполагает успешное применение. Не моделируются волны, решения ИИ, случайные дополнительные ходы и повторное применение навыка.</p>
         <p>Не учитываются остальные пассивки, снятие и кража бафов, сопротивление и иммунитет. Ограничения лидерки по стихии и режиму боя учитывай вручную. Для рейда и RTA меняется только размер тика.</p>
       </details>
       <section class="about">

@@ -1,5 +1,7 @@
 # Santaru Ticks 1.1.3
 
+В ветке `feature/advanced` доступен [локальный режим Advanced](ADVANCED.md). Открой [public/index.html](public/index.html) и нажми **Advanced**. [Реестр покрытия механик и действий](ADVANCED-COVERAGE.md).
+
 [Открыть калькулятор](https://santaru-0134.github.io/sw-ticks/)
 
 [Список всех 115 доступных навыков](SKILL-LIST.md) с иконками, целями, величиной залива ATB и длительностью бафа SPD.

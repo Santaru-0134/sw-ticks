@@ -9,11 +9,12 @@ const MonsterPicker = (() => {
   const forms = $('#form-filter');
   const more = $('#more-results');
   const storageKey = 'sw-ticks.recent.v1';
+  const practice = new URLSearchParams(location.search).get('practice') === 'megan';
   const batchSize = 36;
   let element, matches, position, previous, onChoose, rememberChoice;
   let recent = [];
   try {
-    const ids = JSON.parse(localStorage.getItem(storageKey));
+    const ids = practice ? [] : JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(ids)) recent = ids.filter(id => byId.has(id)).slice(0,8);
   } catch { /* Use in-memory history if storage is unavailable. */ }
 
@@ -173,7 +174,7 @@ const MonsterPicker = (() => {
   let addTitle;
   function open(unit, callback, { remember = true, side = 0 } = {}) {
     addTitle = side ? 'Добавить соперника' : 'Добавить союзника';
-    rememberChoice = remember;
+    rememberChoice = remember && !practice;
     picker.classList.remove('manual');
     previous = unit;
     onChoose = callback;

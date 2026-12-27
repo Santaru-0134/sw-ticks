@@ -140,6 +140,6 @@ const SwPassives = (() => {
     return { finish, update };
   }
 
-  return { ELSHARION, MIRIAM, definition, enabled, has, targetFields, matchesSkill, createTracker };
+  return { ELSHARION, MIRIAM, definition, enabled, has, targetFields, matchesSkill, openingGrant, createTracker };
 })();
 if (typeof module !== 'undefined') module.exports = SwPassives;

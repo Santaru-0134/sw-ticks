@@ -15,13 +15,16 @@ const SwWorkspace = (() => {
 
   function history() {
     const stack = [];
+    const future = [];
     let last, editing;
     return {
       get available() { return stack.length > 0; },
+      get redoAvailable() { return future.length > 0; },
       finish() { editing = null; },
       record(config, field = null) {
         const current = JSON.stringify(config);
         if (last === current) return;
+        future.length = 0;
         if (last && (!field || field !== editing)) {
           stack.push(last);
           if (stack.length > 60) stack.shift();
@@ -32,7 +35,15 @@ const SwWorkspace = (() => {
       undo() {
         if (!stack.length) return;
         editing = null;
+        future.push(last);
         last = stack.pop();
+        return JSON.parse(last);
+      },
+      redo() {
+        if (!future.length) return;
+        editing = null;
+        stack.push(last);
+        last = future.pop();
         return JSON.parse(last);
       },
     };
@@ -52,6 +63,12 @@ const SwWorkspace = (() => {
     function checkSnapshot() {
       if (read() !== snapshot) throw new PacksChanged('Список пачек изменился');
     }
+    function write(next) {
+      const value = JSON.stringify(next);
+      checkSnapshot();
+      storage.setItem(key, value);
+      if (read() !== value) throw new Error('Не удалось подтвердить сохранение пачки');
+    }
     return {
       names: items.map(item => item.name),
       get(index) {
@@ -60,15 +77,23 @@ const SwWorkspace = (() => {
         if (!config.teams.some(team => team.units.length)) throw new Error('Не удалось открыть пачку');
         return config;
       },
-      add(name, config) {
-        if (!name.trim() || !config.teams.some(team => team.units.length)) throw new Error('Пустая пачка');
+      view(index) {
         checkSnapshot();
-        const next = [{ name:name.trim(), config }, ...items];
-        storage.setItem(key, JSON.stringify(next));
+        return items[index]?.view;
+      },
+      add(name, config, view) {
+        if (!name.trim() || !config.teams.some(team => team.units.length)) throw new Error('Пустая пачка');
+        // A saved copy always owns an independent timeline, even when two
+        // packs have identical names, units and effects.
+        const id = battle.newId();
+        const saved = { ...config };
+        if (saved.scenario) saved.draftId = id;
+        delete saved.damagedScenario;
+        write([{ id, name:name.trim(), config:saved, view }, ...items]);
+        return id;
       },
       remove(index) {
-        checkSnapshot();
-        storage.setItem(key, JSON.stringify(items.filter((_,i) => i !== index)));
+        write(items.filter((_,i) => i !== index));
       },
     };
   }

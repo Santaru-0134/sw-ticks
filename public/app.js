@@ -90,8 +90,12 @@
   }
   function remember(input) {
     session.save(config);
+    const warning = $('#storage-warning');
+    warning.hidden = !session.warning;
+    warning.textContent = session.warning;
     history.record(config, input);
-    $('[data-action="undo"]').disabled = !history.available;
+    document.querySelectorAll('[data-action="undo"]').forEach(button => { button.disabled = !history.available; });
+    document.querySelectorAll('[data-action="redo"]').forEach(button => { button.disabled = !history.redoAvailable; });
   }
   function replaceBattle(next) {
     if (!next) return;
@@ -101,11 +105,13 @@
     render();
   }
   document.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'z' || !event.ctrlKey && !event.metaKey ||
-        event.shiftKey || event.altKey || $('dialog[open]') ||
-        event.target.matches('input, textarea, [contenteditable]') || !history.available) return;
+    const key = event.key.toLowerCase();
+    const redo = key === 'y' || key === 'z' && event.shiftKey;
+    if ((!redo && key !== 'z') || (!event.ctrlKey && !event.metaKey) ||
+        event.altKey || $('dialog[open]') || event.target.matches('input, textarea, [contenteditable]') ||
+        !(redo ? history.redoAvailable : history.available)) return;
     event.preventDefault();
-    replaceBattle(history.undo());
+    replaceBattle(redo ? history.redo() : history.undo());
   });
   // A soft keyboard can cover the bottom action bar without changing the layout viewport.
   window.visualViewport?.addEventListener('resize', () => {
@@ -113,7 +119,7 @@
   });
   const expanded = new WeakSet();
   const session = SwBattle.openSession(location.search);
-  let config = session.load();
+  let config = SwBattle.prepare(session.load());
   $('#practice').hidden = !session.practice;
   if (session.practice) document.title = 'Учебный бой · Santaru Ticks';
   if (location.protocol === 'file:') {
@@ -125,13 +131,81 @@
   const guide = createSpeedGuide({ battle: () => config, render, pick, expanded, setExpanded,
     escape, icon, emblem, memberLabel, hammerNotes });
 
+  // The normal calculator has no dependency on the optional timeline. Load
+  // its code only on demand and leave the working view intact on failure.
+  const views = $('#view-switch');
+  const timeline = $('#advanced');
+  const feature = document.body.dataset.advanced === 'on';
+  let advanced, loading, advancedActive = false;
+  views.hidden = !feature;
+  function resource(file) {
+    return new Promise((resolve,reject) => {
+      const css = file.endsWith('.css');
+      const node = document.createElement(css ? 'link' : 'script');
+      node.onload = resolve;
+      node.onerror = () => reject(new Error('Не загружен ' + file));
+      if (css) { node.rel = 'stylesheet'; node.href = file; }
+      else node.src = file;
+      document.head.append(node);
+    });
+  }
+  async function loadTimeline() {
+    await Promise.all(['advanced.css','event-editor.css'].map(resource));
+    for (const file of ['advanced-skills.js','scenario.js','event-editor.js','advanced.js']) await resource(file);
+    if (!SwEventEditor.open || !SwScenario.simulate || !SwAdvancedSkills.inherited) throw new Error('Модуль недоступен');
+    return SwAdvanced.mount(timeline, {
+      escape, icon, emblem, editUnit, pick, notify,
+      view: state => session.view(config,state),
+      change: field => { remember(field); advanced.update(config); },
+      finish: () => history.finish(),
+    });
+  }
+  function viewState(active) {
+    advancedActive = active;
+    document.body.classList.toggle('is-advanced',active);
+    timeline.hidden = !active;
+    for (const b of views.children) b.setAttribute('aria-pressed', (b.dataset.view === 'advanced') === active);
+    const scenario = config.scenario;
+    $('#scenario-notice').hidden = active || !(scenario?.events?.length || Object.keys(scenario?.units || {}).length);
+    $('#scenario-notice button').hidden = !feature;
+  }
+  function fallback(error) {
+    console.error('Advanced',error);
+    viewState(false);
+    render();
+    notify('Advanced недоступен. Обычный расчёт работает, события остаются в сохранении.');
+  }
+  async function switchView(active) {
+    if (active === advancedActive || !feature) return;
+    if (!active) {
+      advanced.pause();
+      viewState(false);
+      render();
+      return;
+    }
+    if (!$('#error').hidden) return notify('Сначала исправь поля состава.');
+    try {
+      views.setAttribute('aria-busy','true');
+      advanced ??= await (loading ??= loadTimeline());
+      if (guide.active()) guide.end();
+      viewState(true);
+      advanced.update(config);
+    } catch (error) {
+      fallback(error);
+    } finally { views.removeAttribute('aria-busy'); }
+  }
+  for (const parent of [views, $('#scenario-notice')]) parent.addEventListener('click', event => {
+    const button = event.target.closest('[data-view]');
+    if (button && !views.hasAttribute('aria-busy')) switchView(button.dataset.view === 'advanced');
+  });
+
   function emblem(u) {
     const m = SwCatalog.savedForm(u.monsterId);
     if (m) return MonsterPicker.portrait(m);
     return `<span aria-hidden="true" class="emblem neutral">${escape(Array.from(label(u))[0].toUpperCase())}</span>`;
   }
 
-  function pick(side, slot, onPicked) {
+  function pick(side, slot, onPicked, replace = false) {
     const units = config.teams[side].units;
     if (slot >= MAX_UNITS) return;
     MonsterPicker.open(units[slot], chosen => {
@@ -139,7 +213,7 @@
       const current = units[slot];
       const same = current && current.monsterId === chosen.monsterId &&
         (chosen.monsterId || current.name === chosen.name);
-      if (same) {
+      if (same && !replace) {
         Object.assign(current, chosen);
       } else {
         const next = { ...chosen, boost: 0, artifact: current?.artifact ?? 0, buffTurns: 0 };
@@ -148,6 +222,7 @@
       }
       onPicked?.();
       render();
+      if (advancedActive) return advanced.focusUnit(side,slot);
       if (guide.active()) return;
       const speed = $(`[data-side="${side}"] [data-slot="${slot}"] [data-field="plus"]`);
       if (matchMedia('(max-width: 640px)').matches) {
@@ -965,6 +1040,7 @@
     modal('Руны и эффекты', `<div id="draft" class="side-${side}">
       <div class="person">${emblem(unit)}<b>${escape(unit.name)}</b><button data-action="replace">Заменить</button></div>
       <p>Введи зелёную прибавку из игры вместе со Swift.</p>
+      ${advancedActive ? `<div class="edit-line">Базовая SPD ${fieldBase(unit)}</div>` : ''}
       <div class="edit-line">+SPD с рун ${part('.spd-stepper')}</div>
       <div class="edit-line">Swift ${part('.switch')}</div>
       ${skillButtons(unit)}
@@ -985,7 +1061,12 @@
         <div data-draft-formula></div></details>
     </div>`);
     const root = $('#draft');
+    const scenarioFields = advancedActive ? advanced.unitFields(root, unit) : null;
     const field = key => root.querySelector(`[data-field="${key}"]`);
+    function fieldBase(u) {
+      return `<label class="number base"><input type="text" inputmode="numeric" maxlength="3"
+        data-field="base" aria-label="Базовая SPD" value="${escape(u.base)}"></label>`;
+    }
     const disclosure = root.querySelector('details');
     disclosure.addEventListener('toggle', () => {
       if (disclosure.open) disclosure.scrollIntoView({ block:'start' });
@@ -1144,17 +1225,22 @@
         syncSkill();
       } else if (btn.hasAttribute('data-copy') && copy) {
         event.stopPropagation();
-        config.teams[1 - side].units.push(copy);
+        if (scenarioFields) {
+          if (!scenarioFields(copy.uid)) return;
+          config.teams[1-side].units.push(copy);
+        } else SwBattle.addCopy(config, side, slot, copy);
         dialog.close();
         render();
         notify(`${unit.name} · копия добавлена в другую команду`);
       } else if (btn.hasAttribute('data-commit')) {
+        if (scenarioFields && !scenarioFields()) return;
         const live = $(`.team[data-side="${side}"] [data-slot="${slot}"]`);
         if (unit.plus !== original.plus || unit.swift !== original.swift) guide.detach(live.querySelector('[data-field=plus]'));
         for (const key of Object.keys(original)) if (!(key in unit)) delete original[key];
         Object.assign(original,unit);
         dialog.close();
         render();
+        if (advancedActive) return advanced.focusUnit(side, slot);
         $(`.team[data-side="${side}"] [data-slot="${slot}"] .unit-name`).focus({preventScroll:true});
       }
     });
@@ -1333,6 +1419,9 @@
   // Indices belong to the exact list that the player saw.
   let visiblePacks;
   function library() {
+    if (session.practice) {
+      return modal('Учебный бой', '<p>Здесь личные пачки недоступны. Вернись к своему расчёту, чтобы открыть библиотеку.</p>');
+    }
     try { visiblePacks = SwWorkspace.packs(); } catch { visiblePacks = null; }
     const names = visiblePacks?.names;
     const rows = names?.map((name,i) => `<div class="saved">
@@ -1341,13 +1430,19 @@
       </div>`).join('');
     const empty = names ? 'Здесь появятся пачки, которые ты сохранишь в этом браузере.' :
       'Локальные сохранения недоступны.';
-    modal('Мои пачки', `<div class="menu">${rows || `<p>${empty}</p>`}</div>`);
+    const recovery = session.previous() ?
+      `<button data-action="previous-battle">${icon('undo')}Восстановить предыдущий бой</button>` : '';
+    modal('Мои пачки', `<div class="menu">${recovery}${rows || `<p>${empty}</p>`}</div>`);
   }
 
   function savePack() {
     if (!run || session.practice) return;
+    let targetPacks;
+    try { targetPacks = SwWorkspace.packs(); }
+    catch { return modal('Не удалось сохранить','<p>Проверь доступ к локальному хранилищу браузера.</p>'); }
     modal('Сохранить пачку',`<form id="save-form"><label>Название пачки<input required maxlength="70"></label>
       <p>Пачка сохранится в этом браузере на этом устройстве.</p>
+      ${config.damagedScenario ? '<p>Копия сохранит только доступные данные. Исходная запись останется без изменений.</p>' : ''}
       <button class="btn primary">Сохранить</button></form>`);
     const input = $('#save-form input');
     input.value = run.units.filter(u => u.side === run.units[0].side).map(label).join(' · ').slice(0,70);
@@ -1357,16 +1452,25 @@
       event.preventDefault();
       if (!input.value.trim()) return input.focus();
       try {
-        SwWorkspace.packs().add(input.value,config);
+        targetPacks.add(input.value,config,session.view(config));
         dialog.close();
         notify('Пачка сохранена');
-      } catch { notify('Не удалось сохранить. Проверь доступ к хранилищу браузера.'); dialog.close(); }
+      } catch (error) {
+        modal('Не удалось сохранить', error instanceof SwWorkspace.PacksChanged
+          ? '<p>Список пачек изменился в другой вкладке. Открой сохранение ещё раз.</p>'
+          : '<p>Проверь доступ к хранилищу и свободное место в браузере. Текущий бой остаётся в памяти.</p>');
+      }
     };
   }
 
   function render() {
+    SwBattle.prepare(config);
     renderTeams();
     calculate(true);
+    viewState(advancedActive);
+    if (advancedActive) {
+      try { advanced.update(config); } catch (error) { fallback(error); }
+    }
   }
 
   $('#teams').addEventListener('input', event => {
@@ -1447,6 +1551,15 @@
     const side = team ? +team.dataset.side : null;
     switch (action) {
       case 'undo': return replaceBattle(history.undo());
+      case 'redo': return replaceBattle(history.redo());
+      case 'previous-battle': {
+        const previous = session.previous();
+        if (previous) {
+          session.keepPrevious(config);
+          replaceBattle(previous);
+        }
+        break;
+      }
       case 'options': return options();
       case 'save': return savePack();
       case 'packs': return library();
@@ -1460,7 +1573,14 @@
       case 'load-pack':
       case 'delete-pack': {
         try {
-          if (action === 'load-pack') return replaceBattle(visiblePacks.get(+button.dataset.index));
+          if (action === 'load-pack') {
+            const index = +button.dataset.index;
+            const next = SwBattle.prepare(visiblePacks.get(index));
+            const state = visiblePacks.view(index);
+            session.keepPrevious(config);
+            if (state && !Object.keys(session.view(next)).length) session.view(next, state);
+            return replaceBattle(next);
+          }
           visiblePacks.remove(+button.dataset.index);
           library();
         } catch (error) {
@@ -1489,9 +1609,10 @@
         return render();
       case 'another': dialog.close(); return pick(1,config.teams[1].units.length);
       case 'edit': return editUnit(side,+button.closest('.unit').dataset.slot);
-      case 'replace': dialog.close(); return pick(selectedUnit.side,selectedUnit.slot);
+      case 'replace': dialog.close(); return pick(selectedUnit.side,selectedUnit.slot,null,true);
       case 'guided':
         dialog.close();
+        if (advancedActive) switchView(false);
         if (guide.active()) guide.end();
         return guide.toggle();
       case 'confirm-tune':
@@ -1580,6 +1701,7 @@
       }
       case 'confirm-clear': {
         guide.end();
+        session.keepPrevious(config);
         config = SwBattle.empty(config.mode);
         dialog.close();
         render();

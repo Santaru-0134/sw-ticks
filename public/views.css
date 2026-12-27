@@ -1,0 +1,48 @@
+#view-switch {display:flex;flex:none;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+#view-switch button {height:34px;padding:0 12px;color:var(--muted);font-size:13px;font-weight:700}
+#view-switch [aria-pressed=true] {color:var(--ink);background:#33353d}
+#view-switch [data-view=advanced][aria-pressed=true] {color:#ffd4da;background:#49212d;box-shadow:inset 0 0 0 1px #833744}
+#view-switch[aria-busy] {opacity:.55}
+.heading:has(#view-switch:not([hidden])) {gap:clamp(8px,1.3vw,26px);flex-wrap:wrap}
+#scenario-notice {margin:0 0 14px;padding:10px 16px;border:1px solid var(--stroke);border-radius:11px;color:var(--text);font-size:13px}
+#scenario-notice button {color:var(--red);font-weight:bold;font-size:inherit;padding:5px 8px}
+.is-advanced #dock,.is-advanced main>.layout {display:none!important}
+.is-advanced .mast .wrap {height:58px}
+.is-advanced .heading {margin:14px 0}
+.is-advanced .heading h1 {font-size:clamp(22px,1.8vw,30px)}
+@media(max-width:1250px){
+  .heading:has(#view-switch:not([hidden])) h1{font-size:24px}
+  .heading:has(#view-switch:not([hidden])) #modes{width:275px}
+}
+@media(max-width:1110px){
+  .heading:has(#view-switch:not([hidden])) #modes{width:auto;flex:1 0 290px;max-width:380px;order:3}
+  .heading:has(#view-switch:not([hidden])) #view-switch{order:2}
+  .heading:has(#view-switch:not([hidden])) .team-actions{margin-left:auto;justify-content:end}
+  .heading:has(#view-switch:not([hidden])) h1{flex:1 0 40%}
+}
+@media(max-width:690px){
+  .heading:has(#view-switch:not([hidden])) {gap:8px}
+  .heading:has(#view-switch:not([hidden])) #modes{max-width:none;width:100%;flex-basis:100%}
+  .heading:has(#view-switch:not([hidden])) #view-switch{flex:1 0 100%;width:100%}
+  #view-switch button {flex:1}
+  .heading:has(#view-switch:not([hidden])) h1{font-size:clamp(17px,4.7vw,22px);letter-spacing:-.7px;flex:auto}
+  .is-advanced .team-actions button[data-action=save]{display:inline-flex;font-size:0;gap:0;min-width:36px;padding:0;background:var(--panel)}
+  .is-advanced .heading:has(#view-switch:not([hidden])) h1{font-size:16px}
+  .is-advanced .heading {margin-block:8px}
+}
+@media(max-width:368px){
+  .heading:has(#view-switch:not([hidden])) .team-actions button{min-width:31px}
+  .is-advanced .heading:has(#view-switch:not([hidden])) h1{max-width:117px}
+}
+@media(max-width:420px) {
+  .is-advanced .heading:has(#view-switch:not([hidden])) h1{max-width:95px;line-height:1.13}
+  .is-advanced .heading:has(#view-switch:not([hidden])) .team-actions button{min-width:34px}
+}
+@media(min-width:1111px) and (max-width:1450px){
+  .heading:has(#view-switch:not([hidden])) [data-action=clear] span {display:none}
+  .heading:has(#view-switch:not([hidden])) [data-action=clear] {padding:0}
+  .heading:has(#view-switch:not([hidden])) h1{font-size:clamp(21px,1.98vw,28px)}
+  .heading:has(#view-switch:not([hidden])) #modes{width:clamp(260px,22vw,310px)}
+  .heading:has(#view-switch:not([hidden])) .team-actions{gap:6px}
+  .heading:has(#view-switch:not([hidden])) {gap:12px}
+}

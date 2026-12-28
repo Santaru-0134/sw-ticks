@@ -69,7 +69,7 @@ const SwEventEditor = (() => {
     return fx;
   }
   function manual(cast) {
-    for (const k of ['monsterId','skillId','cooldown','level','great','target']) delete cast[k];
+    for (const k of ['monsterId','skillId','cooldown','level','great','target','fallback']) delete cast[k];
     cast.effects = [];
     cast.name = '';
   }
@@ -145,11 +145,39 @@ const SwEventEditor = (() => {
       when:turn ? 'turn' : tick ? 'tick' : 'start',at:turn || tick || 1,phase:'before',
       replace:!!turn,includeExtra:true,effects:[effect('add',uid ? [uid] : [])],
     };
-    if (turn === 1 && first(byId(firstUid))) {
-      Object.assign(def,first(byId(firstUid)));
-      if (def.skillId) def.cooldown = skills.cooldown(def.monsterId,def.skillId);
-    }
     let e = clone(existing || def);
+    // Only the pre-filled opening belongs to the underlying battle. Extra
+    // rows added in this dialog stay independent, even when reordered.
+    const openingRows = new WeakSet();
+    const openingDrafts = new WeakMap();
+    function loadOpening(cast,opening) {
+      manual(cast);
+      Object.assign(cast,opening);
+      if (cast.skillId) cast.cooldown = skills.cooldown(cast.monsterId,cast.skillId);
+      for (const fx of cast.effects) openingRows.add(fx);
+    }
+    if (!existing && turn===1) {
+      const opening=first(byId(firstUid));
+      if (opening) loadOpening(e,opening);
+    }
+    function setKind(kind) {
+      e.replace = kind==='cast';
+      const cast = e.rotation?.[0] || e;
+      if (!e.replace && cast.effects.some(f=>openingRows.has(f))) {
+        const added = cast.effects.filter(f=>!openingRows.has(f));
+        openingDrafts.set(cast,cast.effects.filter(f=>openingRows.has(f)));
+        manual(cast);
+        cast.effects=added;
+      } else if (e.replace && openingDrafts.has(cast) && !cast.skillId) {
+        const opening=first(byId(e.source));
+        if (opening) {
+          const added=cast.effects;
+          loadOpening(cast,{...opening,effects:openingDrafts.get(cast)});
+          cast.effects=cast.effects.concat(added);
+        }
+        openingDrafts.delete(cast);
+      }
+    }
     if (options.copy) { e.id = id(); e.name = (e.name || whenText(e)) + ' · копия'; }
     let place = original ? scenario.events.indexOf(original) : scenario.events.length;
     let active = 0;
@@ -315,7 +343,7 @@ const SwEventEditor = (() => {
       if (numbered(e)) html += line(
         num(personal(e)?'Личный ход №':'Тик №',e,'at',1,100000,1)+
         (personal(e) ? select('Как применить',{kind:e.replace?'cast':'add'},'kind',
-          {cast:'Заменить действие',add:'Добавить эффект'},v => { e.replace = v === 'cast'; }) :
+          {cast:'Заменить действие',add:'Добавить эффект'},setKind) :
          select('Фаза',e,'phase',phases))
       );
       if (linked(e)) html += line(select('Связь',e,'parent',parents())+
@@ -417,13 +445,11 @@ const SwEventEditor = (() => {
     }
     function rotate(on) {
       if (on) {
-        const firstStep = clone(e);
+        const firstStep = {...e};
         for (const k of ['id','source','when','at','phase','every','end','enabled','includeExtra','replace','except','overrides']) delete firstStep[k];
         e.rotation = [firstStep,{ name:'',effects:[] }];
         manual(e);
-        delete e.fallback;
         e.every = 1;
-        e.replace = true;
         e.name = 'Ротация';
       } else {
         const step = e.rotation[active];
@@ -464,7 +490,7 @@ const SwEventEditor = (() => {
       const selectedSkill = owner && owner.monsterId===cast.monsterId && skills.get(cast.monsterId,cast.skillId);
       const inherited = !backup && !one && !e.rotation && personal(e) && e.at === 1 && first(owner);
       let html = '<div class="ee-line ee-presets">'+
-        (inherited ? button('Как в обычном',()=>{manual(cast);Object.assign(cast,inherited);render();},'Взять текущий первый навык') : '')+
+        (inherited ? button('Как в обычном',()=>{e.replace=true;loadOpening(cast,inherited);render();},'Взять текущий первый навык') : '')+
         button('Вручную',()=>{
           manual(cast);
           cast.effects = [effect('add',uid ? [uid] : [])];

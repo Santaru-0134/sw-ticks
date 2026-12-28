@@ -612,7 +612,7 @@ const SwScenario = (() => {
           entry(candidate,n,'disabled','Отключено');
           continue;
         }
-        if (e.replace || e.rotation?.length) {
+        if (e.replace ?? e.rotation?.length) {
           const priority = own(e.overrides,n) || !inSeries(e) ? 2 : 1;
           choices.push({e,n,priority});
         } else additions.push({e,n});

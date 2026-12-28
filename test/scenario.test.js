@@ -363,3 +363,13 @@ test('A turn granted at the end of a tick stays in that tick without repeating i
   assert.deepEqual(turns[1].gains,[0]);
   assert.equal(log.filter(row=>row.id==='late').length,1);
 });
+
+test('E08 · only replacement rotations suppress an inherited action',()=>{
+  const roster=battle([{...unit('a'),boost:30}]);
+  const series=personal('series',1,[],{rotation:[{name:'I',effects:[]},{name:'II',effects:[fx('add',5)]}]});
+  for (const replace of [false,true,undefined]) {
+    const r=run([{...series,replace}],roster);
+    assert.equal(r.frames[9].bars[0],replace===false?44000:14000);
+    assert.equal(r.turns[1].after[0],5000);
+  }
+});

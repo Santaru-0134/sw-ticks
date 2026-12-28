@@ -1,4 +1,4 @@
-# Santaru Ticks 1.2.0
+# Santaru Ticks 1.2.1
 
 [Открыть калькулятор](https://santaru-0134.github.io/sw-ticks/)
 

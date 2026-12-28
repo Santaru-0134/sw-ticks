@@ -141,7 +141,7 @@
   function resource(file) {
     return new Promise((resolve,reject) => {
       const css = file.endsWith('.css');
-      const url = file + '?v=1.2.0';
+      const url = file + '?v=1.2.1';
       const node = document.createElement(css ? 'link' : 'script');
       node.onload = resolve;
       node.onerror = () => reject(new Error('Не загружен ' + file));

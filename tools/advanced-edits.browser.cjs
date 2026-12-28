@@ -229,6 +229,41 @@ async function main() {
     assert.equal(await p.evaluate(()=>sim().frames[1].speeds[0]),140);
     console.log('Manual effects passed · combat speed, fill timing and negative SPD status');
 
+    await reset([],true);
+    await open(opener);
+    await press('Допход');
+    await save();
+    assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),44000);
+    await open({eventId:(await current()).id});
+    await choose('kind','add');
+    await save();
+    assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),44000,'E06 · switching a saved opening must keep only the extra turn');
+    assert.deepEqual((await current()).effects.map(f=>f.op),['extra']);
+    console.log('E06 passed · changing a previously saved replacement into an addition');
+
+    await reset([],true);
+    await open(opener);
+    await choose('kind','add');
+    await press('Допход');
+    await press('Ротация');
+    await choose('kind','cast');
+    await save();
+    assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),44000);
+    await open({eventId:(await current()).id});
+    await choose('kind','add');
+    await save();
+    assert.deepEqual((await current()).rotation[0].effects.map(f=>f.op),['extra']);
+    assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),44000);
+    const explicit={id:'manual',when:'turn',source:'a',at:1,replace:true,
+      effects:[{op:'add',target:'allies',value:30,defer:true}]};
+    await reset([explicit],true);
+    await open({eventId:'manual'});
+    await choose('kind','add');
+    await save();
+    assert.deepEqual((await current()).effects,explicit.effects);
+    assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),74000,'do not silently remove an intentional manual boost');
+    console.log('E06 passed · rotation switches and intentionally separate boosts');
+
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 }

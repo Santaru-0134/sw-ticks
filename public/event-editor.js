@@ -68,8 +68,9 @@ const SwEventEditor = (() => {
     if (op === 'form') Object.assign(fx,{keepBars:true,keepBuffs:true,keepStacks:true});
     return fx;
   }
+  const bindingFields = ['monsterId','skillId','cooldown','level','great','target','fallback','openingOf'];
   function manual(cast) {
-    for (const k of ['monsterId','skillId','cooldown','level','great','target','fallback']) delete cast[k];
+    for (const k of bindingFields) delete cast[k];
     cast.effects = [];
     cast.name = '';
   }
@@ -179,15 +180,14 @@ const SwEventEditor = (() => {
       replace:!!turn,includeExtra:true,effects:[effect('add',uid ? [uid] : [])],
     };
     let e = clone(existing || def);
-    // Only the pre-filled opening belongs to the underlying battle. Extra
-    // rows added in this dialog stay independent, even when reordered.
-    const openingRows = new WeakSet();
+    // Keep provenance on saved casts too. Never infer it from the ATB value:
+    // two identical manual boosts can be intentional.
     const openingDrafts = new WeakMap();
     function loadOpening(cast,opening) {
       manual(cast);
-      Object.assign(cast,opening);
+      Object.assign(cast,opening,{openingOf:e.source});
       if (cast.skillId) cast.cooldown = skills.cooldown(cast.monsterId,cast.skillId);
-      for (const fx of cast.effects) openingRows.add(fx);
+      openingDrafts.delete(cast);
     }
     if (!existing && turn===1) {
       const opening=first(byId(firstUid));
@@ -196,18 +196,17 @@ const SwEventEditor = (() => {
     function setKind(kind) {
       e.replace = kind==='cast';
       const cast = e.rotation?.[0] || e;
-      if (!e.replace && cast.effects.some(f=>openingRows.has(f))) {
-        const added = cast.effects.filter(f=>!openingRows.has(f));
-        openingDrafts.set(cast,cast.effects.filter(f=>openingRows.has(f)));
+      if (e.at!==1) return;
+      if (!e.replace && cast.openingOf && cast.openingOf===e.source && first(byId(e.source))) {
+        const added = cast.effects.filter(f=>f.custom);
+        const saved = {name:cast.name,effects:cast.effects.filter(f=>!f.custom)};
+        for (const key of bindingFields) if (Object.hasOwn(cast,key)) saved[key]=cast[key];
+        openingDrafts.set(cast,saved);
         manual(cast);
         cast.effects=added;
       } else if (e.replace && openingDrafts.has(cast) && !cast.skillId) {
-        const opening=first(byId(e.source));
-        if (opening) {
-          const added=cast.effects;
-          loadOpening(cast,{...opening,effects:openingDrafts.get(cast)});
-          cast.effects=cast.effects.concat(added);
-        }
+        const saved=openingDrafts.get(cast);
+        if (saved.openingOf===e.source) Object.assign(cast,saved,{effects:saved.effects.concat(cast.effects)});
         openingDrafts.delete(cast);
       }
     }
@@ -482,6 +481,8 @@ const SwEventEditor = (() => {
     function rotate(on) {
       if (on) {
         const firstStep = {...e};
+        if (openingDrafts.has(e)) openingDrafts.set(firstStep,openingDrafts.get(e));
+        openingDrafts.delete(e);
         for (const k of ['id','source','when','at','phase','every','end','enabled','includeExtra','replace','except','overrides']) delete firstStep[k];
         e.rotation = [firstStep,{ name:'',effects:[] }];
         manual(e);
@@ -489,6 +490,7 @@ const SwEventEditor = (() => {
         e.name = 'Ротация';
       } else {
         const step = e.rotation[active];
+        if (openingDrafts.has(step)) openingDrafts.set(e,openingDrafts.get(step));
         delete e.rotation;
         Object.assign(e,step);
         delete e.every;
@@ -518,6 +520,7 @@ const SwEventEditor = (() => {
     function current() { return e.rotation?.[active] || e; }
     function chooseSkill(cast,skill,target) {
       // An empty tick is opened on the recipient, a personal turn on the caster.
+      openingDrafts.delete(cast);
       useSkill(cast,skill,units,byId(e.source),target ?? cast.target ?? (turn ? undefined : uid));
       render();
     }
@@ -529,6 +532,7 @@ const SwEventEditor = (() => {
       let html = '<div class="ee-line ee-presets">'+
         (inherited ? button('Как в обычном',()=>{e.replace=true;loadOpening(cast,inherited);render();},'Взять текущий первый навык') : '')+
         button('Вручную',()=>{
+          openingDrafts.delete(cast);
           manual(cast);
           cast.effects = [effect('add',uid ? [uid] : [])];
           render();
@@ -711,7 +715,7 @@ const SwEventEditor = (() => {
         }
         if (!one && !e.rotation && e.effects?.length && e.effects.every(f=>f.op==='note')) {
           e.replace = false;
-          for (const key of ['skillId','monsterId','cooldown','fallback','level','target','great']) delete e[key];
+          for (const key of bindingFields) delete e[key];
         }
         if (!e.name?.trim()) e.name = opNames[e.effects?.[0]?.op] || 'Действие';
         if (e.condition) {

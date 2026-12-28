@@ -617,7 +617,7 @@ const SwScenario = (() => {
         if (replacesAction(e)) {
           const priority = own(e.overrides,n) || !inSeries(e) ? 2 : 1;
           choices.push({e,n,priority});
-        } else additions.push({e,n});
+        } else additions.push({e,n,activeSkill:!!candidate.skillId || candidate.origin==='skill'});
       }
       if (s.taken===1 && inherited[i]) choices.push({e:inherited[i],n:1,priority:0});
       const best = Math.max(...choices.map(c=>c.priority));
@@ -652,7 +652,7 @@ const SwScenario = (() => {
       spend(i,'turn',old);
       const {selected,additions} = assignments(i,current.extra);
       // A skip assigned at this exact personal turn suppresses its active cast.
-      const controls = additions.filter(({e,n})=>expand(e,n).effects?.some(f=>f.op==='skip' &&
+      const controls = additions.filter(({e,n,activeSkill})=>!activeSkill && expand(e,n).effects?.some(f=>f.op==='skip' &&
         resolve(idx(e.source),f.target).includes(i)));
       for (const {e,n} of controls) perform(e,n);
       if (selected && !s.skips && s.active) {
@@ -672,7 +672,11 @@ const SwScenario = (() => {
         const next = additions.findIndex(c=>position.get(c.e)>index);
         additions.splice(next<0 ? additions.length : next,0,selected);
       }
-      for (const c of additions) if (!controls.includes(c)) perform(c.e,c.n);
+      for (const c of additions) {
+        if (controls.includes(c)) continue;
+        if (current.skipped && c.activeSkill) entry(expand(c.e,c.n),c.n,'skipped','Ход пропущен');
+        else perform(c.e,c.n);
+      }
       emit('turnEnd',i,i);
     }
     function nextRequest() {
@@ -751,8 +755,12 @@ const SwScenario = (() => {
         if (!upcoming.length) {
           phase('tick:end');
           drainTurns();
-          for (const [i,s] of states.entries()) {
-            spend(i,'tick',s.timers.filter(t=>t.tick<tick || t.beforeGrowth));
+          if (!upcoming.length) {
+            for (const [i,s] of states.entries()) {
+              spend(i,'tick',s.timers.filter(t=>t.tick<tick || t.beforeGrowth));
+            }
+            // End-of-tick expiry can trigger a turn just like an explicit removal.
+            drainTurns();
           }
         }
         closeFrame();

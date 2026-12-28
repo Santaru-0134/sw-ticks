@@ -374,3 +374,30 @@ test('E08 · only replacement rotations suppress an inherited action',()=>{
     assert.equal(r.turns[1].after[0],5000);
   }
 });
+
+test('Skipped turn suppresses an added skill and its children but allows an independent effect', () => {
+  const skill = {monsterId:15911,skillId:7311,replace:false};
+  for (const cast of [personal('megan',1,skills.create(skill),skill),
+    personal('megan',1,[fx('add',20)],{origin:'skill',replace:false})]) {
+    const b = battle([unit('a',85,15911)]);
+    const events = [start(fx('skip',1)),cast,
+      fixed('follow',1,[fx('add',15)],{when:'after',parent:'megan'})];
+    const r = run(events,b);
+    assert.ok(r.turns[0].skipped);
+    assert.equal(r.frames[9].bars[0],14000);
+    assert.ok(r.log.some(e=>e.id==='megan' && e.status==='skipped'));
+    assert.ok(!r.log.some(e=>e.id==='follow' && e.status==='applied'));
+    const external = personal('other',1,[fx('add',5)],{origin:'external'});
+    assert.equal(run([...events,external],b).frames[9].bars[0],19000);
+  }
+});
+
+test('Expiry grants an extra turn on the same tick without extra growth or a repeated end phase', () => {
+  const events = [start(fx('apply',0,'self',{status:'attack',count:1,duration:'tick'})),
+    react('r','remove',[fx('extra')]), fixed('end',1,[fx('note')],{phase:'end'})];
+  const r = run(events);
+  const t = r.turns[0];
+  assert.deepEqual([t.tick,t.extra,t.bars[0],t.gains[0]],[1,true,14000,0]);
+  assert.equal(r.log.filter(e=>e.id==='end').length,1);
+  assert.deepEqual(run(events,battle(),1).turns[0],t);
+});

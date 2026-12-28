@@ -141,11 +141,12 @@
   function resource(file) {
     return new Promise((resolve,reject) => {
       const css = file.endsWith('.css');
+      const url = file + '?v=1.2.0';
       const node = document.createElement(css ? 'link' : 'script');
       node.onload = resolve;
       node.onerror = () => reject(new Error('Не загружен ' + file));
-      if (css) { node.rel = 'stylesheet'; node.href = file; }
-      else node.src = file;
+      if (css) { node.rel = 'stylesheet'; node.href = url; }
+      else node.src = url;
       document.head.append(node);
     });
   }

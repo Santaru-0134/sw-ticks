@@ -28,7 +28,7 @@ const SwEventEditor = (() => {
   const ops = {
     'Шкала хода':{add:'Изменить ATB',set:'Установить ATB',fill:'Довести минимум до 100%',swap:'Обменять ATB',absorb:'Поглотить ATB'},
     'Скорость':{up:'Баф SPD ↑',down:'Замедление SPD ↓',base:'К базовой SPD',flat:'К SPD до множителя',
-      percent:'Изменить SPD в %',speed:'Заменить SPD',cap:'Предел SPD',multiply:'Умножить SPD',perStack:'SPD за ручной стак'},
+      percent:'Изменить боевую SPD, %',speed:'Заменить SPD',cap:'Предел SPD',multiply:'Умножить SPD',perStack:'SPD за ручной стак'},
     'Право хода':{extra:'Дополнительный ход',violent:'Violent · допход',force:'Передать ход',skip:'Пропустить ход',outside:'Вне очереди'},
     'Статусы':{apply:'Наложить статус',refresh:'Обновить статус',extend:'Продлить',shorten:'Сократить',
       remove:'Снять статус',clear:'Очистить статусы',steal:'Украсть статус',block:'Заблокировать'},
@@ -126,7 +126,7 @@ const SwEventEditor = (() => {
     return moments[e.when];
   }
   function describe(fx, units) {
-    const title = opNames[fx.op] || fx.op;
+    const title = fx.op==='percent' ? 'Изменить боевую SPD на' : opNames[fx.op] || fx.op;
     if (fx.op === 'note') return title;
     const dest = Array.isArray(fx.target)
       ? fx.target.map(uid => position(units.find(u => u.uid === uid))).join(', ') || 'Нужна цель'
@@ -461,6 +461,8 @@ const SwEventEditor = (() => {
         fields += num((signed?'Изменение':'Значение')+', '+unitsOf[op],fx,'value',low,op==='skip'?100:10000000,integer?1:'any');
       }
       if (op === 'add') fields += check('Со следующего тика',fx,'defer');
+      if (op === 'percent') fields += '<small class="ee-wide">Процент берётся от боевой SPD до бафа и замедления. При 200 SPD прибавка 20% даёт +40 SPD.</small>';
+      if (op === 'fill' && draftSeries.when==='tick') fields += '<small class="ee-wide">В фазе «До прироста» к заполненной шкале добавится прирост тика. Для заполнения после прироста выбери «До выбора ходящего».</small>';
       if (op === 'loss') fields += num('Число ударов',fx,'hits',1,100,1)+
         num('Nemesis, п. п. за удар',fx,'nemesis',0,10000,'any',true)+
         '<small class="ee-wide">Пусто — расчёт по комплектам цели. Ноль отменяет реакцию только на этот урон. Укажи потерю HP после щита.</small>';

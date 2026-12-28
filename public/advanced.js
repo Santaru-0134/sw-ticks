@@ -11,7 +11,7 @@ const SwAdvanced = (() => {
   const titles = {up:'SPD ↑',down:'SPD ↓',attack:'Атака',defense:'Защита',shield:'Щит',will:'Will',
     immunity:'Иммунитет',runeShield:'Щит рун',skillShield:'Щит навыка',crit:'Крит. шанс',speed:'Замена SPD',block:'Блокировка',
     antiCrit:'Защита от крита',invincible:'Неуязвимость',recovery:'Восстановление',vampire:'Вампиризм',
-    percent:'Прибавка SPD, %',flat:'К боевой SPD',base:'К базе',cap:'Предел SPD',multiply:'Множитель SPD',perStack:'SPD за стак'};
+    percent:'От боевой SPD, %',flat:'К боевой SPD',base:'К базе',cap:'Предел SPD',multiply:'Множитель SPD',perStack:'SPD за ручной стак'};
   const symbols = {attack:'sword',defense:'shield',immunity:'check',runeShield:'shield',
     skillShield:'shield',down:'spd-down',crit:'sword',invincible:'shield',recovery:'plus'};
   const clockNames = {start:'Старт боя',tick:'Тик',turn:'Личный ход',reaction:'Реакция',before:'До события',after:'После события'};

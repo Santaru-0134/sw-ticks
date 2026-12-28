@@ -49,6 +49,12 @@ async function main() {
     assert.match(await tick(9),/44%/,'E06 · the inherited 30% boost must fire once');
     assert.match(await tick(8),/ход 1/);
     assert.ok(await p.locator('.av-head.av-extra').count());
+    await p.click('[data-action=undo]:visible');
+    assert.match(await tick(9),/44%/);
+    assert.equal(await p.locator('.av-head.av-extra').count(),0);
+    await p.click('[data-action=redo]:visible');
+    assert.match(await tick(9),/44%/);
+    assert.ok(await p.locator('.av-head.av-extra').count());
     await enter();
     assert.match(await tick(9),/44%/);
     console.log('E06 passed · one inherited boost after adding an extra turn and reloading');
@@ -197,6 +203,31 @@ async function main() {
     assert.equal((await current()).overrides[8].effects[0].value,12);
     assert.deepEqual(Object.keys((await current()).overrides),['8']);
     console.log('Series passed · application 2 keeps its edit on tick 8');
+
+    await reset([],true);
+    await open({tick:1});
+    await choose('op','percent');
+    assert.match(await dialog.locator('.ee-preview').innerText(),/боевую SPD/);
+    await field('value').fill('20');
+    await save();
+    assert.equal(await p.evaluate(()=>sim().frames[1].speeds[0]),240);
+    for (const [phase,bar] of [['before',114000],['ready',100000]]) {
+      await reset([],true);
+      await open({tick:1});
+      await choose('phase',phase);
+      await choose('op','fill');
+      assert.match(await dialog.innerText(),/прирост/);
+      await save();
+      assert.equal(await p.evaluate(()=>sim().frames[1].bars[0]),bar);
+    }
+    await reset([],true);
+    await open({tick:1});
+    await choose('op','apply');
+    await choose('status','down');
+    assert.equal(await field('debuff').count(),0);
+    await save();
+    assert.equal(await p.evaluate(()=>sim().frames[1].speeds[0]),140);
+    console.log('Manual effects passed · combat speed, fill timing and negative SPD status');
 
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

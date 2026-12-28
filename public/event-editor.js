@@ -167,6 +167,9 @@ const SwEventEditor = (() => {
     const original = !options.copy && existing;
     const occurrence = Number(options.occurrence);
     const specific = original && Number.isInteger(occurrence) && occurrence > 0 && series(original);
+    const applied = specific && run?.log?.find(r=>r.id===original.id && r.occurrence===occurrence && r.application);
+    const label = applied ? 'Применение №'+applied.application :
+      (original?.when==='tick' ? 'Тик ' : original?.when==='turn' ? 'Ход ' : 'Совпадение №')+occurrence;
     let one = !!specific;
     const first = source => source && skills.inherited(source,units);
     const firstUid = options.source || uid;
@@ -384,7 +387,7 @@ const SwEventEditor = (() => {
         html += section('repeat','Частота срабатывания',line(
           num('Каждое N-е',e,'every',1,100000,1,true)+
           num('До совпадения №',e,'end',1,100000,1,true))+
-          '<small>Считаются только подходящие срабатывания. Оставь пустым для повтора без ограничения.</small>');
+          '<small>Считаются совпадения с условием. При N = 2 сработают второе, четвёртое и так далее.</small>');
       }
       if (numbered(e)) {
         const frequency = e.rotation ? '' : select('Повтор',{repeat:e.every?'repeat':'once'},'repeat',
@@ -606,7 +609,7 @@ const SwEventEditor = (() => {
     }
     function updatePreview() {
       const cast = current();
-      const when = one ? 'Применение №'+occurrence : whenText(e);
+      const when = one ? label+(applied ? ' · тик '+applied.tick : '') : whenText(e);
       const deferred = cast.effects.some(f=>f.op==='add' && f.defer);
       const start = personal(draftSeries) || (draftSeries.when === 'tick' && draftSeries.phase === 'end');
       const trigger = draftSeries.when === 'reaction' || linked(draftSeries);
@@ -626,7 +629,7 @@ const SwEventEditor = (() => {
       error.hidden = true;
       actions.length = 0;
       el('#ee-title').textContent = (original?'Изменить событие':options.copy?'Копия события':'Новое событие');
-      const scope = specific ? '<div class="ee-tabs">'+button('Применение №'+occurrence,()=>{
+      const scope = specific ? '<div class="ee-tabs">'+button(label,()=>{
         one=true;e=part;active=0;render();
       },'',one?'chosen':'')+button('Вся серия',()=>{
         one=false;e=draftSeries;active=0;render();

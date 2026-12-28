@@ -483,7 +483,7 @@ const SwAdvanced = (() => {
       const notes=row.coverage?.length ? `<small class="av-warn">Вручную · ${esc(row.coverage.join(' · '))}</small>`:'';
       return `<div class="av-log-row">
         <div>${sourceLink(row,`${row.tick!=null && !['future','invalid','unmet','disabled'].includes(row.status)?'Тик '+row.tick+' · ':''}${esc(row.name)}`)}
-        <small>${who(row.source)}${affected}</small>
+        <small>${who(row.source)}${affected}${index>=0 && row.application ? ' · применение №'+row.application : ''}</small>
         <span class="av-log-status ${row.status}">${statusText[row.status] || '—'}</span>
         ${esc((row.reason||'').replace(/^Применено( · )?/,''))}${parent?' ← '+sourceLink(parent,esc(parent.name)):''}
         ${tiny?'':row.changes.map(c=>`<small>${name(c.i)} · ${pct(c.before)} → ${pct(c.after)} (${delta(c.after-c.before)})</small>`).join('')}${notes}</div>
@@ -496,7 +496,7 @@ const SwAdvanced = (() => {
         const src=e.source?unitIndex(e.source):-1;
         const text=`${index+1}. ${esc(e.name||'Событие')}`;
         return `<div class="av-event"><div>${first?sourceLink(first,text):text}
-          <small>${src>=0?who(src):e.source?'Нет источника':'Извне'} · ${clockNames[e.when]||'—'} ${['tick','turn'].includes(e.when)?esc(e.at):''}${e.every?' · повтор через '+esc(e.every):''}
+          <small>${src>=0?who(src):e.source?'Нет источника':'Извне'} · ${clockNames[e.when]||'—'} ${['tick','turn'].includes(e.when)?esc(e.at):''}${e.every?(['reaction','before','after'].includes(e.when)?' · каждое '+esc(e.every)+'-е совпадение':' · повтор через '+esc(e.every)):''}
           ${e.rotation?.length?' · ротация':''}${e.replace?' · замена':''}</small></div>
           <div class="av-log-status ${first?.status}">${statusText[first?.status] || (e.enabled===false?'Отключено':'Нужна настройка')}
           <small>${esc(first?.reason||'')}</small></div>${eventActions(index)}</div>`;

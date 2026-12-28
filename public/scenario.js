@@ -237,7 +237,7 @@ const SwScenario = (() => {
         cooldown:open.skillId ? catalogue.cooldown(open.monsterId,open.skillId) : undefined };
     });
     const eventIds = new Set([...events,...inherited.filter(Boolean)].map(e=>e.id));
-    const seen = new Set(), occurrences = new Map(), chain = [];
+    const seen = new Set(), occurrences = new Map(), applications = new Map(), chain = [];
     const upcoming = [];
     let pending = [], current, tick = 0, dirty = true, computed, sequence = 0;
     const maxTicks = Math.min(30000, Math.floor(85000 / units.length));
@@ -332,11 +332,11 @@ const SwScenario = (() => {
     }
     function follow(key,source,target,parent) {
       for (const event of group(key)) {
-        if (event.parentAt && event.parentAt !== parent?.occurrence) continue;
+        if (event.parentAt && event.parentAt !== parent?.application) continue;
         if (!matches(event.condition,source,target)) continue;
         const n = (occurrences.get(event.id) || 0) + 1;
         occurrences.set(event.id,n);
-        if (event.end && n > event.end || event.every && (n-1)%event.every) continue;
+        if (event.end && n > event.end || event.every && n%event.every) continue;
         perform(event,n,source,target);
       }
     }
@@ -565,6 +565,10 @@ const SwScenario = (() => {
       }
       if (chain.length>=MAX_CHAIN) throw new RangeError('Цикл реакций возле «' + (e.name||e.id) + '». Уточни условие.');
       const row = entry(e,n,'applied',reason,[...new Set(targets.flat())]);
+      // occurrence stays the editing key (tick, personal turn or match).
+      // Links count only actions actually performed, excluding deferred log entries.
+      row.application = (applications.get(e.id) || 0) + 1;
+      applications.set(e.id,row.application);
       chain.push(row);
       try {
         follow('before:' + e.id,source,row.targets[0] ?? source,row);

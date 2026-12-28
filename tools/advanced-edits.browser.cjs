@@ -187,6 +187,17 @@ async function main() {
     assert.equal(await current(),undefined);
     console.log('E05 passed · relink and delete series are separate actions');
 
+    const series={id:'R',when:'tick',at:5,every:3,end:14,source:'a',phase:'before',name:'Series',
+      effects:[{op:'add',target:'self',value:1}]};
+    await reset([series],true);
+    await open({eventId:'R',occurrence:8,tick:8});
+    assert.equal(await dialog.locator('.ee-tabs button').first().innerText(),'Применение №2');
+    await field('value').fill('12');
+    await save();
+    assert.equal((await current()).overrides[8].effects[0].value,12);
+    assert.deepEqual(Object.keys((await current()).overrides),['8']);
+    console.log('Series passed · application 2 keeps its edit on tick 8');
+
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 }

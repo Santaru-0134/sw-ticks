@@ -497,3 +497,29 @@ test('Elsharion and Chilling use manual stacks for conditions independently of p
     assert.equal(auto.frames[0].bars[0],0);
   }
 });
+
+test('Every Nth matching reaction or link counts matches from one and respects an inclusive end', () => {
+  const events = [react('parent','turnStart',[fx('note')]),
+    react('each','turnStart',[fx('note')],{every:2,end:4}),
+    fixed('before',1,[fx('note')],{when:'before',parent:'parent',every:2}),
+    fixed('after',1,[fx('note')],{when:'after',parent:'each',parentAt:2})];
+  const r = run(events,battle(),6);
+  const turns = id=>r.log.filter(e=>e.id===id && e.status==='applied').map(e=>e.turn);
+  assert.deepEqual(turns('each'),[2,4]);
+  assert.deepEqual(turns('before'),[2,4,6]);
+  assert.deepEqual(turns('after'),[4]);
+});
+
+test('Links count applications, leaving tick/turn anchors for omissions and overrides', () => {
+  const p = fixed('p',5,[fx('note')],{every:3,end:14,overrides:{8:{effects:[fx('add',1)],name:'special'}}});
+  const links = ['before','after'].map(when=>fixed(when,1,[fx('note')],{when,parent:'p',parentAt:2}));
+  for (const [except,tick] of [[[],8],[[5],11]]) {
+    const r = run([{...p,except},...links]);
+    for (const link of links) assert.deepEqual(r.log.filter(e=>e.id===link.id && e.status==='applied').map(e=>e.tick),[tick]);
+    const second = r.log.find(e=>e.id==='p' && e.application===2);
+    assert.equal(second.occurrence,tick);
+    assert.equal(r.log.find(e=>e.id==='p' && e.occurrence===8).name,'special');
+  }
+  const r = run([personal('p',2,[fx('add',5,'self',{defer:true})],{every:2}),...links],battle(),4);
+  assert.deepEqual(r.log.filter(e=>e.id==='after' && e.status==='applied').map(e=>e.turn),[4]);
+});

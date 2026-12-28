@@ -447,7 +447,7 @@ const SwEventEditor = (() => {
           Object.entries(group).map(([key,title])=>'<option value="'+key+'"'+(key===op?' selected':'')+'>'+title+'</option>').join('')+'</optgroup>').join('')+'</select>');
       let fields = chooseOp + (op !== 'note' ? targetField(fx) : '');
       if (named.has(op)) fields += statusField(fx);
-      if (op === 'apply') fields += check('Отрицательный эффект',fx,'debuff');
+      if (op === 'apply' && !['up','down'].includes(fx.status)) fields += check('Отрицательный эффект',fx,'debuff');
       if (op === 'form') fields += formField(fx);
       if (op === 'passive') fields += select('Состояние',fx,'value',[[1,'Вкл.'],[0,'Выкл.']],v=>{fx.value=Number(v);});
       if (op.startsWith('cd')) fields += cooldownField(fx);

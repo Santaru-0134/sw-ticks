@@ -401,3 +401,28 @@ test('Expiry grants an extra turn on the same tick without extra growth or a rep
   assert.equal(r.log.filter(e=>e.id==='end').length,1);
   assert.deepEqual(run(events,battle(),1).turns[0],t);
 });
+
+test('Changing the timer of SPD UP or DOWN does not change the last applied modifier', () => {
+  for (const [first,last,speed] of [['up','down',140],['down','up',260]]) {
+    for (const op of ['extend','shorten','refresh']) {
+      const r = run([fixed('first',1,[fx(first,0,'self',{count:3})]),
+        fixed('last',2,[fx(last,0,'self',{count:1})]),fixed('edit',3,[fx(op,2,'self',{status:first})])]);
+      assert.equal(r.frames[3].speeds[0],speed);
+      assert.equal(r.frames[3].statuses[0][0].count,{extend:5,shorten:1,refresh:2}[op]);
+      assert.equal(r.frames[2].statuses[0][0].count,3);
+    }
+  }
+});
+
+test('Generic SPD status has the same polarity as a dedicated buff or slow', () => {
+  const b = battle([unit('a',85,19214)]);
+  for (const status of ['down','up']) {
+    const generic = run([fixed('effect',1,[fx('apply',0,'self',{status,count:3,debuff:status==='up'})])],b);
+    const dedicated = run([fixed('effect',1,[fx(status,0,'self',{count:3})])],b);
+    assert.deepEqual(generic.frames.map(f=>f.speeds),dedicated.frames.map(f=>f.speeds));
+    assert.equal(generic.frames[1].statuses[0][0].debuff,status==='down');
+  }
+  const stolen = run([start(fx('apply',0,'self',{status:'down'})),
+    fixed('steal',1,[fx('steal',0,['a'],{status:'down'})],{source:'b'})],battle([unit('a'),unit('b')]));
+  assert.deepEqual(stolen.frames[1].speeds,[140,200]);
+});

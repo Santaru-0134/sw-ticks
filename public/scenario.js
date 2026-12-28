@@ -328,15 +328,16 @@ const SwScenario = (() => {
       dirty = true;
       if (!next) emit('remove',source,i);
     }
+    function retime(i,t,count,source) {
+      if (count<=0) return update(i,t,null,source);
+      // Editing a deadline is not a cast. Preserve SPD UP / DOWN order and past frames.
+      states[i].timers = states[i].timers.map(x=>x===t ? {...t,count} : x);
+      dirty = true;
+    }
     function spend(i,unit,old) {
       for (const t of old) {
         if (t.duration !== unit || !states[i].timers.includes(t)) continue;
-        if (t.count <= 1) update(i,t,null,t.source);
-        else {
-          // Counting down must not alter precedence between SPD UP and DOWN.
-          states[i].timers = states[i].timers.map(x=>x===t ? {...x,count:x.count-1} : x);
-          dirty = true;
-        }
+        retime(i,t,t.count-1,t.source);
       }
     }
     function grant(i,fx,row,slot) {
@@ -355,7 +356,7 @@ const SwScenario = (() => {
       const next = {
         op,status,icon,key,duration,count,until:fx.until,source:row.source,id:row.id,tick,
         beforeGrowth:tick>0 && !current.growthSpeeds && !current.bars,
-        value:finite(fx.value),debuff:op==='down' || !!fx.debuff,
+        value:finite(fx.value),debuff:icon && ['up','down'].includes(status) ? status==='down' : !!fx.debuff,
       };
       update(i,old,next,row.source);
       emit('apply',row.source,i);
@@ -370,12 +371,9 @@ const SwScenario = (() => {
         if (op==='clear' || op==='remove' || op==='steal') {
           update(i,t,null,source);
           if (op==='steal') grant(source,t,row,0);
-        } else {
+        } else if (t.count!=null) {
           const value = Math.max(0,finite(fx.value,fx.count ?? 1));
-          const count = op==='refresh' ? value : t.count == null ? null :
-            t.count + (op==='extend' ? value : -value);
-          if (count != null && count <= 0) update(i,t,null,source);
-          else update(i,t,{...t,count},source);
+          retime(i,t,op==='refresh' ? value : t.count + (op==='extend' ? value : -value),source);
         }
       }
     }

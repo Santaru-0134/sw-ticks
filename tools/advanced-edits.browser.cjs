@@ -100,6 +100,63 @@ async function main() {
     await save();
     assert.equal(await p.evaluate(()=>sim().frames[9].bars[0]),44000);
 
+    await reset();
+    await open({tick:1,uid:'b'});
+    await choose('source','c');
+    await press('S2 · Resurge');
+    assert.equal(await field('recipient').inputValue(),'b','E01 · use the ally under the selected cell');
+    await press('Эффект');
+    await choose('target','d',2);
+    await save();
+    await open({eventId:(await current()).id});
+    await choose('recipient','a');
+    await save();
+    assert.deepEqual((await current()).effects.map(f=>f.target),[['a'],['a'],['d']],'E02 · the manual target is independent');
+    await open({eventId:(await current()).id});
+    await choose('recipient','b');
+    await choose('target','b',2);
+    await dialog.locator('[aria-label="Эффект выше"]').last().click();
+    await save();
+    await open({eventId:(await current()).id});
+    await choose('recipient','a');
+    await save();
+    assert.deepEqual((await current()).effects.map(f=>f.target),[['a'],['b'],['a']]);
+    console.log('E01/E02 passed · move the skill without retargeting a custom row');
+
+    await reset();
+    await open({turn:1,source:'c',uid:'c'});
+    await press('S2 · Resurge');
+    await choose('source','b');
+    await dialog.locator('.ee-save').click();
+    assert.ok(await dialog.isVisible(),'E03 · no implicit conversion into a manual cast');
+    assert.match(await dialog.locator('.ee-alert').innerText(),/навык/);
+    assert.equal(await current(),undefined);
+    await press('S2 · Beneficial Hammering');
+    await press('Допход');
+    await choose('great','true');
+    await save();
+    const hammer=await current();
+    assert.equal(hammer.source,'b');
+    assert.equal(hammer.skillId,15607);
+    assert.deepEqual(hammer.effects.map(f=>f.status || f.op),['attack','defense','skillShield','extra'],'E07 · GREAT preserves manual effects');
+    assert.deepEqual(hammer.effects.slice(0,3).map(f=>f.count),[3,3,3]);
+    await open({eventId:hammer.id});
+    await choose('great','false');
+    await save();
+    assert.deepEqual((await current()).effects.map(f=>f.count || f.op),[2,2,'extra']);
+    console.log('E03/E07 passed · incompatible skill blocked and GREAT kept the extra turn');
+
+    await reset();
+    await open({source:'a',turn:1});
+    await press('S3 · Tailwind');
+    await press('Эффект');
+    await dialog.locator('[aria-label="Эффект выше"]').last().click();
+    await dialog.locator('[aria-label="Эффект выше"]').nth(1).click();
+    await choose('level','2');
+    await save();
+    assert.deepEqual((await current()).effects.filter(f=>f.op==='add').map(f=>f.value),[20,34.5]);
+    console.log('2A passed · independent manual boost survives a level change');
+
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 }

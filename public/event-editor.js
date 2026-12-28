@@ -89,6 +89,36 @@ const SwEventEditor = (() => {
     cast.cooldown = skills.cooldown(s.monsterId,s.skillId);
     cast.effects = skills.create(cast);
   }
+  // Catalogue effects have a unique operation/status pair within a skill.
+  // User rows can have the same pair, so keep their provenance across saves.
+  function adjustPreset(cast,field,value) {
+    const before = skills.create(cast);
+    cast[field] = value;
+    const after = skills.create(cast);
+    const same = (a,b) => a.op === b.op && a.status === b.status;
+    const bound = [];
+    for (const original of before) {
+      const fx = cast.effects.find(f=>!f.custom && same(f,original) && !bound.includes(f));
+      if (!fx) continue;
+      const next = after.find(f=>same(f,original));
+      if (!next) {
+        cast.effects.splice(cast.effects.indexOf(fx),1);
+        continue;
+      }
+      bound.push(fx);
+      if (field==='target' && Array.isArray(original.target) && !fx.ownTarget) {
+        fx.target = next.target;
+      }
+      if (field==='level' && original.op==='add') fx.value = next.value;
+      if (field==='great' && original.count!==next.count) fx.count = next.count;
+    }
+    // GREAT adds a shield. Leave all manually added/reordered rows in place.
+    const added = after.filter(f=>!before.some(old=>same(f,old)));
+    if (added.length) {
+      const last = cast.effects.findLastIndex(f=>bound.includes(f));
+      cast.effects.splice(last+1,0,...added);
+    }
+  }
   function whenText(e) {
     if (personal(e)) return 'Личный ход №'+e.at;
     if (e.when === 'tick') return 'Тик '+e.at+' · '+phases[e.phase];
@@ -265,6 +295,7 @@ const SwEventEditor = (() => {
       const key = explicit ? many ? 'many' : fx.target[0] || '' : fx.target;
       const options = [['','Выбери цель'],...Object.entries(groups),...people(),['many','Несколько целей…']];
       let html = select('Цель',{target:key},'target',options,v => {
+        fx.ownTarget = true;
         multi.delete(fx);
         if (v === 'many') {
           multi.add(fx);
@@ -331,13 +362,11 @@ const SwEventEditor = (() => {
     function timing() {
       if (one) return '';
       const mode = select('Момент',e,'when',moments,resetMode);
-      const source = select('Источник',e,'source',[...(personal(e)?[['','Выбери участника']]:[['','Внешнее воздействие']]),...people()],()=>{
-        // Don't silently apply a catalog ability belonging to the former source.
-        for (const cast of [e,...(e.rotation || []),e.fallback].filter(Boolean)) {
-          if (cast.skillId && cast.monsterId !== byId(e.source)?.monsterId) {
-            for (const k of ['monsterId','skillId','cooldown','target','great','level']) delete cast[k];
-          }
-        }
+      // Keep the original binding until the user chooses the new skill.
+      // Stripping its ID alone would turn a foreign ability into manual effects.
+      const source = select('Источник',{source:e.source},'source',[...(personal(e)?[['','Выбери участника']]:[['','Внешнее воздействие']]),...people()],value=>{
+        if (value!==e.source) openingDrafts.delete(e.rotation?.[0] || e);
+        e.source=value;
       });
       let html = line(source+mode);
       if (numbered(e)) html += line(
@@ -408,7 +437,7 @@ const SwEventEditor = (() => {
     function effectRow(cast,i) {
       const fx = cast.effects[i], op = fx.op;
       const pick = hookup(input => {
-        cast.effects[i] = effect(input.value,fx.target);
+        cast.effects[i] = {...effect(input.value,fx.target),custom:true};
         render();
       });
       const chooseOp = field('Эффект '+(i+1),'<select data-ee="op" data-ee-change="'+pick+'">'+
@@ -481,7 +510,8 @@ const SwEventEditor = (() => {
     }
     function current() { return e.rotation?.[active] || e; }
     function chooseSkill(cast,skill,target) {
-      useSkill(cast,skill,units,byId(e.source),target);
+      // An empty tick is opened on the recipient, a personal turn on the caster.
+      useSkill(cast,skill,units,byId(e.source),target ?? cast.target ?? (turn ? undefined : uid));
       render();
     }
     function skillPanel(cast, backup) {
@@ -511,7 +541,10 @@ const SwEventEditor = (() => {
         '</div>';
       if (!owner || !available.length) html += '<small>'+(owner ? 'Для этой формы нет автоматического навыка. Эффекты можно ввести вручную.' :
         'Для навыка выбери конкретного участника в поле «Источник».')+'</small>';
-      if (!selectedSkill) return html;
+      if (!selectedSkill) {
+        if (cast.skillId) html += '<div class="ee-caution">Этот навык недоступен новому источнику. Выбери другой навык или настрой действие вручную.</div>';
+        return html;
+      }
       let extra = '';
       const kind = Object.values(selectedSkill.effects).find(x => x.target === 'enemy' || x.target === 'ally')?.target;
       if (kind) {
@@ -519,21 +552,17 @@ const SwEventEditor = (() => {
         const possible = units.filter(u=>u.side===(kind === 'enemy'?1-owner.side:owner.side)).map(u=>[u.uid,position(u)]);
         extra += select('Цель навыка',{recipient:cast.target || inferred || ''},'recipient',
           [['','Выбери цель'],...possible],value=>{
-            cast.target = value;
-            for (const fx of cast.effects) if (Array.isArray(fx.target)) fx.target = value ? [value] : [];
+            adjustPreset(cast,'target',value);
           });
       }
       if (selectedSkill.boostLevels) {
-        extra += select('Залив 2A с прокачкой',cast,'level',selectedSkill.boostLevels.map((v,i)=>[i,'+'+String(v).replace('.',',')+'% ATB']),v=>{
-          cast.level = Number(v);
-          const boost = cast.effects.find(f=>f.op === 'add');
-          if (boost) boost.value = selectedSkill.boostLevels[cast.level];
+        extra += select('Залив 2A с прокачкой',{level:cast.level},'level',selectedSkill.boostLevels.map((v,i)=>[i,'+'+String(v).replace('.',',')+'% ATB']),v=>{
+          adjustPreset(cast,'level',Number(v));
         });
       }
       if (selectedSkill.effects.hammer) {
-        extra += select('Результат',cast,'great',[[false,'Обычный'],[true,'GREAT']],v=>{
-          cast.great = v === 'true';
-          cast.effects = skills.create(cast);
+        extra += select('Результат',{great:cast.great},'great',[[false,'Обычный'],[true,'GREAT']],v=>{
+          adjustPreset(cast,'great',v==='true');
         });
       }
       const issues = skills.coverage(owner?.monsterId,cast.skillId);
@@ -548,7 +577,7 @@ const SwEventEditor = (() => {
       const useReady = personal(draftSeries) && !backup && !one && !e.rotation;
       const cooldown = cast.skillId != null && e.source;
       const addEffect = op => {
-        cast.effects.push(effect(op,uid ? [uid] : []));
+        cast.effects.push({...effect(op,uid ? [uid] : []),custom:true});
         render();
         const container = backup ? el('.ee-fallback') : body;
         const rows = container.querySelectorAll(backup ? '.ee-effect' : '.ee-cast > .ee-effect');
@@ -618,7 +647,7 @@ const SwEventEditor = (() => {
       body.scrollTop = top;
     }
     function checkCast(cast) {
-      if (cast.skillId && !skills.get(byId(e.source)?.monsterId,cast.skillId)) return 'Нужно заново выбрать навык для этой формы.';
+      if (cast.skillId && (cast.monsterId!==byId(e.source)?.monsterId || !skills.get(cast.monsterId,cast.skillId))) return 'Нужно заново выбрать навык для этой формы.';
       if (cast.cooldown && !cast.skillId) return 'Для отката выбери навык.';
       if (cast.fallback) {
         const problem = checkCast(cast.fallback);

@@ -426,3 +426,46 @@ test('Generic SPD status has the same polarity as a dedicated buff or slow', () 
     fixed('steal',1,[fx('steal',0,['a'],{status:'down'})],{source:'b'})],battle([unit('a'),unit('b')]));
   assert.deepEqual(stolen.frames[1].speeds,[140,200]);
 });
+
+test('Recasting a short buff cannot shorten a permanent or removable status', () => {
+  for (const duration of ['permanent','untilRemoved']) {
+    for (const statuses of [[{duration},{duration:'turn',count:1}],[{duration:'turn',count:1},{duration}]]) {
+      const [a,b] = statuses.map(s=>fx('up',0,'self',s));
+      const r = run([start(a),fixed('short',1,[b]),fixed('refresh',2,[fx('refresh',1,'self',{status:'up'})]),
+        fixed('remove',10,[fx('remove',0,'self',{status:'up'})]),react('gone','remove',[fx('note')])]);
+      assert.equal(r.frames[1].statuses[0].length,1);
+      assert.equal(r.frames[2].statuses[0][0].count,null);
+      assert.equal(r.frames[r.turns[0].tick+1].speeds[0],260);
+      assert.equal(r.frames[10].speeds[0],200);
+      assert.deepEqual(r.log.filter(e=>e.id==='gone' && e.status==='applied').map(e=>e.tick),[10]);
+    }
+  }
+});
+
+test('Mixed deadlines keep a single buff and trigger removal only when the last deadline expires', () => {
+  const b = battle([unit('a',85,19214)]);
+  const turn = fx('up',0,'self',{duration:'turn',count:1});
+  const tick = fx('up',0,'self',{duration:'tick',count:9});
+  const end = fx('up',0,'self',{duration:'event',until:'off'});
+  for (const [casts,last] of [[[turn,tick],9],[[tick,turn],9],[[tick,end,turn],11],[[end,turn,tick],11]]) {
+    const r = run([fixed('casts',1,casts),fixed('off',12,[fx('note')]),react('gone','remove',[fx('note')])],b);
+    for (let t=1;t<=last;t++) {
+      assert.equal(r.frames[t].statuses[0].length,1);
+      assert.equal(r.frames[t].speeds[0],266.5);
+    }
+    assert.equal(r.frames[last+1].speeds[0],200);
+    assert.deepEqual(r.log.filter(e=>e.id==='gone' && e.status==='applied').map(e=>e.tick),[casts.includes(end)?12:9]);
+  }
+});
+
+test('Stealing a buff with mixed deadlines transfers one icon and leaves earlier snapshots intact', () => {
+  const b = battle([unit('a'),unit('b')]);
+  const r = run([fixed('casts',1,[fx('up',0,'self',{duration:'tick',count:3}),fx('up',0,'self',{count:2})]),
+    fixed('take',2,[fx('steal',0,['a'],{status:'up'})],{source:'b'}),
+    fixed('cut',3,[fx('shorten',1,['b'],{status:'up'})])],b);
+  assert.deepEqual(r.frames[1].statuses[0][0].deadlines.map(d=>d.count),[2,3]);
+  assert.deepEqual(r.frames[2].statuses.map(ts=>ts.length),[0,1]);
+  assert.equal(r.frames[3].statuses[1][0].count,1);
+  assert.equal(r.frames[3].statuses[1][0].source,1);
+  assert.deepEqual(r.frames[4].speeds,[200,260]);
+});

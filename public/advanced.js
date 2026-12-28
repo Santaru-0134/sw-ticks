@@ -351,10 +351,11 @@ const SwAdvanced = (() => {
         const title=esc(statusName(s)+' · '+lifetime(s));
         const glyph=s.op==='block'?'⊘':s.status==='up'?'<img src="spd-up.png" alt="Ускорение">':
           Object.hasOwn(symbols,s.status)?icon(symbols[s.status]):esc(statusName(s)[0]);
-        return `<i title="${title}" class="${s.debuff?'av-bad':''}">${glyph}${s.count==null?'':esc(s.count)}</i>`;
+        return `<i title="${title}" class="${s.debuff?'av-bad':''}">${glyph}${s.deadlines?'…':s.count==null?'':esc(s.count)}</i>`;
       }).join('')+(status.length>size?'+'+(status.length-size):'');
     }
     function lifetime(s) {
+      if (s.deadlines) return 'До последнего из сроков ('+s.deadlines.map(lifetime).join(', ')+')';
       return s.duration==='turn'?s.count+' х.':s.duration==='tick'?s.count+' тик.':
         s.duration==='event'?'до события':s.duration==='permanent'?'постоянно':'до снятия';
     }

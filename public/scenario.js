@@ -109,6 +109,29 @@ const SwScenario = (() => {
   function statusCount(t) {
     return t ? t.count ?? 1 : 0;
   }
+  // A buff has one icon. Different clocks can expire independently and
+  // cannot be converted to one another (an extra turn takes zero ticks).
+  function deadlines(t) {
+    if (t.deadlines) return t.deadlines;
+    const {duration,count,until,tick,beforeGrowth,source,id} = t;
+    return [{duration,count,until,tick,beforeGrowth,source,id}];
+  }
+  function withDeadlines(t,list) {
+    const next = {...t,...list[0]};
+    if (list.length>1) next.deadlines = list;
+    else delete next.deadlines;
+    return next;
+  }
+  function recast(old,next) {
+    const list = deadlines(next);
+    for (const prior of deadlines(old)) {
+      const same = list.find(d=>d.duration===prior.duration && (d.duration!=='event' || d.until===prior.until));
+      if (!same) list.push(prior);
+      else if (same.count!=null) same.count = Math.max(prior.count,same.count);
+    }
+    const open = list.find(d=>d.duration==='permanent' || d.duration==='untilRemoved');
+    return withDeadlines(next,open ? [open] : list);
+  }
   function visibleBuffs(state) {
     let count = 0;
     for (const effect of state.timers) {
@@ -328,19 +351,21 @@ const SwScenario = (() => {
       dirty = true;
       if (!next) emit('remove',source,i);
     }
-    function retime(i,t,count,source) {
-      if (count<=0) return update(i,t,null,source);
+    function retime(i,t,source,edit) {
+      const list = deadlines(t).map(edit).filter(d=>d && (d.count==null || d.count>0));
+      if (!list.length) return update(i,t,null,source);
       // Editing a deadline is not a cast. Preserve SPD UP / DOWN order and past frames.
-      states[i].timers = states[i].timers.map(x=>x===t ? {...t,count} : x);
+      states[i].timers = states[i].timers.map(x=>x===t ? withDeadlines(t,list) : x);
       dirty = true;
     }
     function spend(i,unit,old) {
+      const due = d => d.duration===unit && (unit!=='tick' || d.tick<tick || d.beforeGrowth);
       for (const t of old) {
-        if (t.duration !== unit || !states[i].timers.includes(t)) continue;
-        retime(i,t,t.count-1,t.source);
+        if (!(t.deadlines ? t.deadlines.some(due) : due(t)) || !states[i].timers.includes(t)) continue;
+        retime(i,t,t.source,d=>due(d) ? {...d,count:d.count-1} : d);
       }
     }
-    function grant(i,fx,row,slot) {
+    function grant(i,fx,row,slot,transferred) {
       const s = states[i], {op} = fx;
       const icon = ['up','down','apply'].includes(op);
       const status = (op === 'apply' || op === 'block') ? fx.status || 'buff' : op;
@@ -358,7 +383,9 @@ const SwScenario = (() => {
         beforeGrowth:tick>0 && !current.growthSpeeds && !current.bars,
         value:finite(fx.value),debuff:icon && ['up','down'].includes(status) ? status==='down' : !!fx.debuff,
       };
-      update(i,old,next,row.source);
+      // Stealing transfers the remaining clocks together, with one application.
+      if (transferred) next.deadlines = transferred.map(d=>({...d,tick,beforeGrowth:next.beforeGrowth,source:row.source,id:row.id}));
+      update(i,old,icon && old ? recast(old,next) : next,row.source);
       emit('apply',row.source,i);
     }
     function editStatus(i,fx,row) {
@@ -370,10 +397,11 @@ const SwScenario = (() => {
       for (const t of affected) {
         if (op==='clear' || op==='remove' || op==='steal') {
           update(i,t,null,source);
-          if (op==='steal') grant(source,t,row,0);
-        } else if (t.count!=null) {
+          if (op==='steal') grant(source,t,row,0,t.deadlines);
+        } else if (t.count!=null || t.deadlines) {
           const value = Math.max(0,finite(fx.value,fx.count ?? 1));
-          retime(i,t,op==='refresh' ? value : t.count + (op==='extend' ? value : -value),source);
+          retime(i,t,source,d=>d.count==null ? d :
+            {...d,count:op==='refresh' ? value : d.count + (op==='extend' ? value : -value)});
         }
       }
     }
@@ -569,7 +597,10 @@ const SwScenario = (() => {
         }
         for (const [i,s] of states.entries()) {
           for (const t of s.timers) {
-            if (t.duration==='event' && t.until===e.id) update(i,t,null,source);
+            if (t.deadlines || t.duration==='event') {
+              const ends = d=>d.duration==='event' && d.until===e.id;
+              if (t.deadlines ? t.deadlines.some(ends) : ends(t)) retime(i,t,source,d=>ends(d) ? null : d);
+            }
           }
         }
         follow('after:' + e.id,source,row.targets[0] ?? source,row);
@@ -755,7 +786,7 @@ const SwScenario = (() => {
           drainTurns();
           if (!upcoming.length) {
             for (const [i,s] of states.entries()) {
-              spend(i,'tick',s.timers.filter(t=>t.tick<tick || t.beforeGrowth));
+              spend(i,'tick',s.timers);
             }
             // End-of-tick expiry can trigger a turn just like an explicit removal.
             drainTurns();

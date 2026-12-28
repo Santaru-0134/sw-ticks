@@ -469,3 +469,31 @@ test('Stealing a buff with mixed deadlines transfers one icon and leaves earlier
   assert.equal(r.frames[3].statuses[1][0].source,1);
   assert.deepEqual(r.frames[4].speeds,[200,260]);
 });
+
+test('Only actual manual stack changes emit reactions, including on a form reset', () => {
+  const consume = fixed('consume',1,[fx('stack',-1),fx('stack',0)]);
+  const reset = fixed('reset-form',2,[fx('form',100,'self',{keepStacks:false})]);
+  const reward = react('reward','stack',[fx('add',20)]);
+  const empty = run([consume,reset,reward]);
+  assert.equal(empty.frames[1].bars[0],14000);
+  assert.equal(empty.frames[2].bars[0],28000);
+  const once = run([reset,reward],battle(),4,{a:{stacks:1}});
+  assert.equal(once.frames[2].bars[0],48000);
+  assert.equal(once.frames[2].manualStacks[0],0);
+  const drain = run([consume,react('drain','stack',[fx('stack',-1)])],battle(),4,{a:{stacks:3}});
+  assert.equal(drain.frames[1].manualStacks[0],0);
+  assert.equal(drain.log.filter(e=>e.id==='drain' && e.status==='applied').length,3);
+});
+
+test('Elsharion and Chilling use manual stacks for conditions independently of passive buffs', () => {
+  for (const monsterId of [19214,20711]) {
+    const b = battle([{...unit('a',85,monsterId),chilling:'none'}]);
+    const r = run([fixed('gain',1,[fx('stack',1),fx('perStack',5,'self',{duration:'permanent'})]),
+      react('reward','stack',[fx('add',20)],{condition:{stacks:1}})],b);
+    const f = r.frames[1];
+    assert.deepEqual([f.manualStacks[0],f.speeds[0],f.bars[0]],[1,205,34350]);
+    const auto = run([start(fx('apply',0,'self',{status:'attack'})),
+      react('reward','apply',[fx('add',20)],{condition:{stacks:1}})],b);
+    assert.equal(auto.frames[0].bars[0],0);
+  }
+});

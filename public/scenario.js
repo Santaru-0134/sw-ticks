@@ -327,7 +327,7 @@ const SwScenario = (() => {
       if (condition.side != null && condition.side !== '' && Number(condition.side)!==units[target]?.side) return false;
       if (condition.status && !t?.timers.some(x=>x.icon && x.status===condition.status)) return false;
       if (condition.hpBelow != null && (!t || 100*t.hp > condition.hpBelow*t.maxHp)) return false;
-      if (condition.stacks != null && (!t || speedsNow().stacks[target]<condition.stacks)) return false;
+      if (condition.stacks != null && (!t || t.manual<condition.stacks)) return false;
       return true;
     }
     function follow(key,source,target,parent) {
@@ -439,6 +439,13 @@ const SwScenario = (() => {
         }
       }
     }
+    function setStacks(i,value,source) {
+      const next = Math.max(0,value);
+      if (states[i].manual===next) return;
+      states[i].manual = next;
+      dirty = true;
+      emit('stack',source,i);
+    }
     function transform(i,fx,row) {
       const s = states[i];
       const candidate = {...s.unit, monsterId:fx.monsterId,base:fx.value || s.unit.base};
@@ -449,10 +456,7 @@ const SwScenario = (() => {
       s.changed = dirty = true;
       if (fx.keepBars===false) change(row,i,-bars[i],'set');
       if (fx.keepBuffs===false) for (const t of s.timers) update(i,t,null,row.source);
-      if (fx.keepStacks===false) {
-        s.manual = 0;
-        emit('stack',row.source,i);
-      }
+      if (fx.keepStacks===false) setStacks(i,0,row.source);
       emit('form',row.source,i);
     }
     function effect(i,fx,row,slot) {
@@ -507,11 +511,7 @@ const SwScenario = (() => {
           }
           dirty = true;
           break;
-        case 'stack':
-          s.manual = Math.max(0,s.manual+v);
-          dirty = true;
-          emit('stack',source,i);
-          break;
+        case 'stack': setStacks(i,s.manual+v,source); break;
         case 'cdSet': case 'cdAdd': case 'cdReset': {
           const before = own(s.cooldowns,fx.skillId) || 0;
           cooldown(i,fx.skillId,op==='cdReset' ? 0 : op==='cdSet' ? v : before+v);

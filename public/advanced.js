@@ -460,7 +460,7 @@ const SwAdvanced = (() => {
         ${line('На тике '+f.tick,num(f.speeds[i])+' SPD','total')}
         ${sources}
         ${state}${f.passiveOn[i] && [SwPassives.ELSHARION,SwTicks.CHILLING].includes(f.forms[i])?line('Пассивка · бафов',f.stacks[i]):''}
-        ${f.manualStacks[i]?line('Стаки',f.manualStacks[i]):''}
+        ${f.manualStacks[i]?line('Ручные стаки',f.manualStacks[i]):''}
         ${line('HP',num(f.hp[i])+' / '+num(f.maxHp[i]))}${cooldowns}
         ${f.forms[i]!==u.monsterId ? line('Текущая форма',esc(SwCatalog.savedForm(f.forms[i])?.name || f.forms[i])):''}
         ${button('edit','Настроить монстра →','',`data-unit="${u.side}-${u.slot}"`)}</div>`;

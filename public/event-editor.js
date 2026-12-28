@@ -28,7 +28,7 @@ const SwEventEditor = (() => {
   const ops = {
     'Шкала хода':{add:'Изменить ATB',set:'Установить ATB',fill:'Довести минимум до 100%',swap:'Обменять ATB',absorb:'Поглотить ATB'},
     'Скорость':{up:'Баф SPD ↑',down:'Замедление SPD ↓',base:'К базовой SPD',flat:'К SPD до множителя',
-      percent:'Изменить SPD в %',speed:'Заменить SPD',cap:'Предел SPD',multiply:'Умножить SPD',perStack:'SPD за стак'},
+      percent:'Изменить SPD в %',speed:'Заменить SPD',cap:'Предел SPD',multiply:'Умножить SPD',perStack:'SPD за ручной стак'},
     'Право хода':{extra:'Дополнительный ход',violent:'Violent · допход',force:'Передать ход',skip:'Пропустить ход',outside:'Вне очереди'},
     'Статусы':{apply:'Наложить статус',refresh:'Обновить статус',extend:'Продлить',shorten:'Сократить',
       remove:'Снять статус',clear:'Очистить статусы',steal:'Украсть статус',block:'Заблокировать'},
@@ -331,7 +331,7 @@ const SwEventEditor = (() => {
           select('Сторона цели',c,'side',[['','Любая'],[0,'Моя команда'],[1,'Соперник']],v => {
             if (v === '') delete c.side; else c.side = Number(v);
           })+statusField(c,true)+
-          num('HP до, %',c,'hpBelow',0,100,'any',true)+num('Стаков от',c,'stacks',0,100000,1,true)));
+          num('HP до, %',c,'hpBelow',0,100,'any',true)+num('Ручных стаков от',c,'stacks',0,100000,1,true)));
     }
     function resetMode() {
       delete e.parent;

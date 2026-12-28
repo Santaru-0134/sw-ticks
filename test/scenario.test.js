@@ -523,3 +523,21 @@ test('Links count applications, leaving tick/turn anchors for omissions and over
   const r = run([personal('p',2,[fx('add',5,'self',{defer:true})],{every:2}),...links],battle(),4);
   assert.deepEqual(r.log.filter(e=>e.id==='after' && e.status==='applied').map(e=>e.turn),[4]);
 });
+
+test('Slow RTA battle can reach the same 32nd turn as basic mode beyond 30,000 ticks', () => {
+  const b = battle([{...unit('a',0),base:6}]);
+  b.mode = 'rta';
+  const expected = require('../public/engine').simulate(b,32).turns[31].tick;
+  assert.equal(expected,30496);
+  const r = run([],b,32);
+  assert.equal(r.turns.length,32);
+  assert.equal(r.turns.at(-1).tick,expected);
+});
+
+test('Safety limit reports completed turns and retains the partial result', () => {
+  const freeze = fixed('freeze',9,[fx('speed',0,'self',{duration:'permanent'})]);
+  const r = simulate(battle(),{horizon:2,events:[freeze]});
+  assert.equal(r.turns.length,1);
+  assert.equal(r.frames.at(-1).tick,30000);
+  assert.match(r.error,/лимит.*30000.*1 из 2/i);
+});

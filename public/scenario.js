@@ -240,7 +240,9 @@ const SwScenario = (() => {
     const seen = new Set(), occurrences = new Map(), applications = new Map(), chain = [];
     const upcoming = [];
     let pending = [], current, tick = 0, dirty = true, computed, sequence = 0;
-    const maxTicks = Math.min(30000, Math.floor(85000 / units.length));
+    // Slow, unscripted RTA battles can use the full per-participant memory budget.
+    const frameBudget = Math.floor(85000 / units.length);
+    const maxTicks = events.some(e=>!disabled(e)) ? Math.min(30000,frameBudget) : frameBudget;
     function speedsNow() {
       if (dirty) {
         computed = speedState(states,config.teams,gain);
@@ -749,7 +751,8 @@ const SwScenario = (() => {
       closeFrame();
       while (turns.length < horizon) {
         checkpoint = {turns:turns.length,log:log.length,frames:frames.length};
-        if (tick >= maxTicks) throw new RangeError('Горизонт недостижим за ' + tick + ' тиков. Проверь скорость и события.');
+        if (tick >= maxTicks) throw new RangeError('Достигнут лимит в ' + tick +
+          ' тиков. Рассчитано ' + turns.length + ' из ' + horizon + ' ходов. Проверь скорость и события.');
         if ((tick+1)%16===0) yield;
         tick++;
         beginFrame();

@@ -23,6 +23,7 @@ const SwScenario = (() => {
   const blocked = new Set(['resist','immune','miss','failed','off']);
   const disabled = e => e.enabled === false;
   const inSeries = e => !!e.every || !!e.rotation?.length;
+  const replacesAction = e => e.replace ?? Boolean(e.rotation?.length);
   const unitsOf = value => Math.round(value * POINT);
   const own = (obj, key) => obj && Object.hasOwn(obj,key) ? obj[key] : undefined;
 
@@ -84,7 +85,7 @@ const SwScenario = (() => {
     const action = e.rotation?.length ? e.rotation[step % e.rotation.length] : null;
     const override = own(e.overrides, n);
     const manual = override?.effects ? {skillId:null,cooldown:null,monsterId:null,fallback:null} : null;
-    return action || override ? { ...e, ...action, ...manual, ...override, id:e.id } : e;
+    return action || override ? { ...e, ...action, ...manual, ...override, id:e.id,source:e.source } : e;
   }
 
   function initialState(unit, settings = {}) {
@@ -561,8 +562,9 @@ const SwScenario = (() => {
           for (const i of targets[j]) effect(i,fx,row,j);
         }
         if (e.skillId && e.cooldown>0) cooldown(source,e.skillId,e.cooldown);
-        if (source===current.actor && source>=0 && (e.inherited || e.replace || e.rotation?.length)) {
+        if (source===current.actor && source>=0 && (e.inherited || replacesAction(event))) {
           current.actionId = e.id;
+          current.actionOccurrence = n;
           current.action = e.name;
           if (e.skillId===15607) current.hammer = e.great ? 3 : 2;
           if (e.inherited && units[source].hammer) current.hammer = units[source].hammer;
@@ -612,7 +614,7 @@ const SwScenario = (() => {
           entry(candidate,n,'disabled','Отключено');
           continue;
         }
-        if (e.replace ?? e.rotation?.length) {
+        if (replacesAction(e)) {
           const priority = own(e.overrides,n) || !inSeries(e) ? 2 : 1;
           choices.push({e,n,priority});
         } else additions.push({e,n});

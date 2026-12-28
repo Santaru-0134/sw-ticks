@@ -525,7 +525,7 @@ const SwAdvanced = (() => {
       } else {
         const relevant=f.log.filter(r=>r.id!=='reset' && (r.targets.includes(i)||r.source===i));
         const inherited=action&&f.personal===1&&SwAdvancedSkills.inherited(run.units[i],run.units);
-        const replaced=action && sc.events.find(e=>e.id===f.actionId&&e.replace);
+        const replaced=action && sc.events.find(e=>e.id===f.actionId && (e.replace ?? !!e.rotation));
         panel.innerHTML=header+`<div class="av-detail">${breakdown(f,i)}${effects(f,i)}
           <div><h3>Порядок ходов</h3><p>${why(f,i)}</p>
           ${inherited?`<small>${replaced?'Локальная замена вместо':'Из состава ·'} ${esc(inherited.name)}</small>`:''}
@@ -651,13 +651,13 @@ const SwAdvanced = (() => {
         case 'locate':return goLog(run.log[idx]);
         case 'create': {
           const action=selected?.actor===chosen && sc.events.find(e=>e.id===selected.actionId);
-          return editEvent(action||undefined,action ? selected.personal : undefined);
+          return editEvent(action||undefined,action ? selected.actionOccurrence : undefined);
         }
         case 'relink': {
           const index=sc.events.findIndex(e=>e.id===selected.actionId);
           const event=sc.events[index];
           if(event?.every || event?.rotation?.length){
-            event.except=[...new Set([...(event.except||[]),selected.personal])];
+            sc.events[index]=SwEventEditor.changeSeries(event,null,selected.actionOccurrence,'omit');
             api.change();
           } else changeEvent('delete',index);
           break;

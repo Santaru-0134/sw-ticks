@@ -219,10 +219,12 @@ const SwEventEditor = (() => {
       part = clone(e.overrides?.[occurrence] || {
         name:cast.name || e.name,enabled:true,source:e.source,monsterId:cast.monsterId,
         skillId:cast.skillId,effects:cast.effects || [],level:cast.level,great:cast.great,
-        cooldown:cast.cooldown,target:cast.target,replace:e.replace,
+        cooldown:cast.cooldown,target:cast.target,replace:e.replace,fallback:cast.fallback,
       });
+      part.source=draftSeries.source;
       e = part;
     }
+    const originalPart=one ? JSON.stringify(part) : null;
     const dialog = document.createElement('dialog');
     dialog.className = 'ee-dialog';
     dialog.setAttribute('aria-labelledby','ee-title');
@@ -631,15 +633,18 @@ const SwEventEditor = (() => {
       },'',!one?'chosen':'')+'</div>' : '';
       const type = one ? '' : select('Происхождение',e,'origin',
         {manual:'Вручную',skill:'Навык',rune:'Руна',passive:'Пассивка',external:'Внешнее'});
+      const wholeSeries = original && !one && series(original);
+      const revert = original && !one && personal(original) && (original.replace ?? !!original.rotation) &&
+        original.at===1 && !original.except?.includes(1);
       body.innerHTML = scope+timing()+stepSelector()+renderCast(current())+
         section('details','Название и источник',line(text('Название',e,'name','По действию',180)+type)+
           check('Событие включено',e,'enabled'))+
-        (original && personal(draftSeries) && draftSeries.replace && draftSeries.at===1 && !one ?
-          '<small>Изменения затронут только Advanced. Удали замену, чтобы вернуться к первому навыку из обычного режима.</small>':'');
-      const revert = personal(draftSeries) && draftSeries.replace && draftSeries.at===1;
+        (revert ? '<small>«Вернуть связь» восстановит первый навык из состава.'+
+          (wholeSeries?' Остальные применения сохранятся.':'')+'</small>':'');
       el('.ee-secondary').innerHTML = original ? (one ?
         button('Вернуть из серии',()=>save('restore'))+button('Пропустить',()=>save('omit')) :
-        button(revert ? 'Вернуть связь' : 'Удалить',()=>save('delete'),'Убрать назначение','ee-danger')+
+        (revert ? button('Вернуть связь',()=>save(wholeSeries?'relink':'delete')) : '')+
+        (wholeSeries || !revert ? button(wholeSeries?'Удалить серию':'Удалить',()=>save('delete'),'','ee-danger') : '')+
         button(icon('copy'),()=>{ dialog.close();open({...options,copy:true}); },'Создать копию')+
         button(e.enabled===false?'Включить':'Отключить',()=>{e.enabled=e.enabled===false;save('toggle');})
       ) : '';
@@ -679,6 +684,10 @@ const SwEventEditor = (() => {
       const events = scenario.events.filter(row => row !== original);
       let result = draftSeries;
       if (action === 'edit') {
+        if (one && JSON.stringify(part)===originalPart) {
+          dialog.close();
+          return;
+        }
         const invalid = form.querySelector(':invalid');
         if (invalid) {
           for (let p = invalid.parentElement; p; p=p.parentElement) if (p.matches('details')) p.open = true;
@@ -705,11 +714,15 @@ const SwEventEditor = (() => {
         }
         if (one) {
           const values = {skillId:null,monsterId:null,cooldown:null,fallback:null,...e};
+          // Timing, owner and replacement mode belong to the series.
+          delete values.source;
+          delete values.replace;
           if (!values.skillId) values.skillId = values.monsterId = values.cooldown = null;
           result = changeSeries(original,values,occurrence,'edit');
         }
       }
       if (action === 'omit' || action === 'restore') result = changeSeries(original,null,occurrence,action);
+      if (action === 'relink') result = changeSeries(original,null,1,'omit');
       if (action !== 'delete') events.splice(place,0,result);
       const message = SwScenario.validate(events);
       if (message) return warn(message);

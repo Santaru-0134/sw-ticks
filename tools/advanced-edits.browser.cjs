@@ -157,6 +157,36 @@ async function main() {
     assert.deepEqual((await current()).effects.filter(f=>f.op==='add').map(f=>f.value),[20,34.5]);
     console.log('2A passed · independent manual boost survives a level change');
 
+    const repeating={id:'R',when:'turn',at:1,source:'a',name:'Tailwind',replace:true,every:1,enabled:true,
+      monsterId:11533,skillId:2563,cooldown:3,effects:[{op:'add',target:'allies',value:30,defer:true}],
+      fallback:{name:'Reserve',effects:[{op:'add',target:'self',value:5}]}};
+    await reset([repeating]);
+    const second = ()=>p.evaluate(()=>sim().log.filter(r=>r.id==='R' && r.occurrence===2).map(r=>[r.name,r.status]));
+    assert.deepEqual(await second(),[['Reserve','applied']]);
+    await open({eventId:'R',occurrence:2,turn:2,source:'a'});
+    await save();
+    assert.deepEqual(await second(),[['Reserve','applied']],'E04 · reopen leaves the cooldown fallback intact');
+    assert.deepEqual(await current(),repeating,'a no-op save must not create an override');
+    await open({eventId:'R',occurrence:2,turn:2,source:'a'});
+    await field('value').fill('32');
+    await save();
+    assert.deepEqual((await current()).overrides[2].fallback,repeating.fallback);
+    assert.deepEqual(await second(),[['Reserve','applied']]);
+    console.log('E04 passed · fallback kept on a no-op save and on individual edits');
+
+    const rotation={id:'R',when:'turn',at:1,source:'a',name:'Rotation',enabled:true,includeExtra:true,
+      replace:true,every:1,effects:[],rotation:[1,2].map(n=>({name:'S'+n,effects:[{op:'add',target:'self',value:n}]})),
+      overrides:{3:{name:'Manual',effects:[]}}};
+    await reset([rotation],true);
+    await open({eventId:'R'});
+    await dialog.locator('.ee-secondary button').filter({hasText:'Вернуть связь'}).click();
+    assert.deepEqual(await current(),{...rotation,except:[1]},'E05 · preserve later steps and overrides');
+    assert.deepEqual(await p.evaluate(()=>sim().turns.slice(0,4).map(t=>t.action)),['Первый ход','S2','Manual','S2']);
+    await open({eventId:'R'});
+    await press('Удалить серию');
+    assert.equal(await current(),undefined);
+    console.log('E05 passed · relink and delete series are separate actions');
+
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 }

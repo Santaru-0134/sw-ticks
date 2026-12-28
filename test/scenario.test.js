@@ -370,6 +370,7 @@ test('E08 · only replacement rotations suppress an inherited action',()=>{
   for (const replace of [false,true,undefined]) {
     const r=run([{...series,replace}],roster);
     assert.equal(r.frames[9].bars[0],replace===false?44000:14000);
+    assert.equal(r.turns[0].actionId,replace===false?'first:a':'series');
     assert.equal(r.turns[1].after[0],5000);
   }
 });

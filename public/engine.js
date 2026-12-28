@@ -11,7 +11,7 @@ const SwTicks = (() => {
   const MAX_PLUS = 500;
   const MAX_UNITS = 6;
   const SPD_DOWN = 30;
-  const CHILLING = 20711;
+  const CHILLING = passives.CHILLING;
   // Will + Shield give an estimated 39.6 SPD before the combat-speed ceil.
   const CHILLING_SPD_PER_BUFF = 19.8;
 
@@ -94,7 +94,7 @@ const SwTicks = (() => {
   }
 
   function chillingState(unit, parts, will, shield) {
-    if (unit.monsterId !== CHILLING || !unit.chilling || unit.chilling === 'off') return null;
+    if (unit.monsterId !== CHILLING || !passives.enabled(unit)) return null;
     if (!['none', 'will', 'shield', 'both'].includes(unit.chilling)) {
       throw new RangeError('Проверь параметры пассивки Chilling');
     }

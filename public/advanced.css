@@ -47,6 +47,10 @@
 .av-person b {color:var(--ink)}
 .av-person strong {color:var(--side)}
 .av-flags {font-size:11px!important;line-height:14px}
+#advanced .av-passive {display:flex;align-items:center;justify-content:flex-start;padding:3px 4px;min-height:34px;border-radius:8px;color:var(--muted);font-size:12px}
+.av-passive img {border-radius:6px;opacity:.55;filter:grayscale(1)}
+#advanced .av-passive[aria-pressed=true] {color:var(--green)}
+.av-passive[aria-pressed=true] img {opacity:1;filter:none;box-shadow:0 0 0 1px var(--green)}
 .av-step {background:var(--field);border:1px solid var(--stroke);border-radius:8px}
 .av-step button {width:32px;height:28px;flex-shrink:0}
 .av-step input {width:100%;color:var(--green);font-size:14px;font-weight:bold;text-align:center}

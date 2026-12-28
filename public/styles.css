@@ -415,12 +415,9 @@ p + .target-options { margin-top:14px }
 .unit-settings .number { height:34px; font-size:14px }
 .preview { text-align:center }
 .preview output { font-size:15px; font-weight:650; color:var(--ink); line-height:34px }
-.unit-bonuses,.unit-bonuses label,.unit-leader,.chilling { display:flex; align-items:center; gap:8px }
+.unit-bonuses,.unit-bonuses label,.unit-leader { display:flex; align-items:center; gap:8px }
 .unit-leader { gap:3px; min-width:0 }
 .unit-bonuses { margin-top:11px; padding-top:10px; border-top:1px solid var(--line); flex-wrap:wrap; column-gap:16px }
-.chilling { flex:auto }
-.passive-start { margin-left:auto; white-space:nowrap }
-.passive-start:empty { display:none }
 .table-buff { display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--green) }
 .speed-cast { min-width:118px; white-space:normal; overflow-wrap:anywhere; font-size:12px }
 .speed-cast > span { white-space:nowrap }
@@ -580,12 +577,10 @@ dialog::backdrop { background:#060709b8; backdrop-filter:none }
 .skill-hint:not(:empty) { padding-top:6px; overflow-wrap:anywhere }
 #draft .unit-settings { padding:12px 0 0; border-top:1px solid var(--line); background:none; border-radius:0; font-size:14px; color:var(--text) }
 #draft .unit-settings :is(.effects,.unit-bonuses,.effect-targets:not(:empty)) { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
-#draft .effects>div,#draft .unit-bonuses>label,#draft .unit-leader,#draft .effect-targets label,#draft .chilling label { display:flex; align-items:center; justify-content:space-between; flex-direction:row; min-height:40px; gap:6px }
+#draft .effects>div,#draft .unit-bonuses>label,#draft .unit-leader,#draft .effect-targets label { display:flex; align-items:center; justify-content:space-between; flex-direction:row; min-height:40px; gap:6px }
 #draft .effects .number { width:115px; height:42px }
 #draft select { width:min(53%,210px); font-size:14px; height:42px }
 #draft .unit-leader select { margin-left:auto }
-#draft .chilling label { flex:1 }
-#draft .chilling:has(.passive-start:empty) { width:100% }
 #draft .commit-line { position:sticky; bottom:-24px; background:var(--card); padding-block:9px 16px; z-index:2 }
 #content #draft .commit-line .btn { margin-top:0 }
 #content:has(#draft) { scroll-padding-bottom:72px }

@@ -59,8 +59,8 @@ const MonsterPicker = (() => {
       const family = localized ? m.familyRu : m.family;
       const sub = [elements[m.element], m.form ? (m.family !== m.name ? family : '') : 'Без пробуждения'];
       const passive = SwPassives.definition({monsterId:m.id});
-      if (passive) sub.push(passive.speed ? `Пассивка +${passive.speed} SPD` :
-        m.id === SwPassives.MIRIAM ? 'Усиление бафа SPD' : '+5 SPD за баф');
+      if (passive) sub.push(passive.summary || (passive.speed ? `Пассивка +${passive.speed} SPD` :
+        m.id === SwPassives.MIRIAM ? 'Усиление бафа SPD' : '+5 SPD за баф'));
       for (const { slot, effects } of SwBattle.allySkillsFor(m.id)) {
         const parts = [];
         if (effects.boost) parts.push('+' + effects.boost.value + '% ATB');

@@ -1,0 +1,136 @@
+// Use a clean Chrome profile so the checks cannot change the player's saves.
+'use strict';
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+async function check() {
+  const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:840}});
+    page.setDefaultTimeout(4500);
+    const errors = [];
+    page.on('pageerror',err=>errors.push(err.message));
+    const key = 'sw-ticks.battle.v2';
+    const read = ()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const first = async()=> (await read()).teams[0].units[0];
+    const add = async (side=0,advanced=false) => {
+      await page.click(advanced ? '[data-av=add][data-side="'+side+'"]' : '.team[data-side="'+side+'"] [data-action=add]');
+      await page.fill('#query','Chilling');
+      await page.click('#entry-20711');
+    };
+    const mode = value=>page.click('#view-switch [data-view='+value+']');
+    const card = page.locator('.team[data-side="0"] .unit[data-slot="0"]');
+    const toggle = card.locator('.passive-choice');
+    const spd = async()=>Number(await card.locator('.speed').innerText());
+    const dialog = page.locator('#draft');
+    const edit = ()=>card.locator('.unit-name').click();
+    const commit = ()=>dialog.locator('[data-commit]').click();
+    const pressed = async (selector,on)=>assert.equal(await selector.getAttribute('aria-pressed'),String(on));
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../public/index.html')).href);
+    await add();
+    const original = await first();
+    assert.equal(original.chilling,'none','new Chilling has passive on');
+    assert.ok(!original.will && !original.runeShield && !original.buffTurns);
+    await pressed(toggle,true);
+    assert.ok(await toggle.isVisible());
+    assert.match(await card.locator('.effect-summary').innerText(),/19,8 SPD/);
+    if (process.argv[2]) await card.screenshot({path:path.join(process.argv[2],'chilling-new.png')});
+    assert.equal(await toggle.locator('img').getAttribute('src'),'skill-icons/11511.png');
+    assert.ok(await toggle.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>=32;}));
+    const start = await spd();
+    const s2 = card.locator('[data-skill="11506"]');
+    await s2.click();
+    await toggle.click();
+    await pressed(toggle,false);
+    await pressed(s2,true);
+    assert.equal((await first()).chilling,'off');
+    await page.click('[data-action=undo]:visible');
+    await pressed(toggle,true);
+    await page.click('[data-action=redo]:visible');
+    await pressed(toggle,false);
+    await page.reload();
+    await pressed(toggle,false);
+    await add(1);
+    await pressed(page.locator('.team[data-side="1"] .passive-choice'),true);
+    await pressed(toggle,false);
+    await edit();
+    await dialog.locator('.passive-choice').click();
+    await dialog.locator('[data-field=will]').check();
+    await page.keyboard.press('Escape');
+    await pressed(toggle,false);
+    assert.ok(!(await first()).will);
+    await toggle.click();
+    await edit();
+    await dialog.locator('[data-field=will]').check();
+    await dialog.locator('[data-field=runeShield]').check();
+    await commit();
+    const both = await spd();
+    assert.equal(both,Math.ceil(original.base * 1.15 + 39.6));
+    await toggle.click();
+    assert.equal(await spd(),start);
+    assert.ok((await first()).will && (await first()).runeShield);
+    await mode('advanced');
+    const advanced = page.locator('[data-av=passive][data-unit="0-0"]');
+    await pressed(advanced,false);
+    if (process.argv[2]) await page.locator('.av-rosters').screenshot({path:path.join(process.argv[2],'chilling-advanced.png')});
+    await advanced.click();
+    await pressed(advanced,true);
+    assert.equal(Number(await page.locator('[data-base="0-0"]').innerText()),both);
+    await add(1,true);
+    await pressed(page.locator('[data-av=passive][data-unit="1-1"]'),true);
+    await page.setViewportSize({width:320,height:820});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if (process.argv[2]) await page.locator('.av-rosters').screenshot({path:path.join(process.argv[2],'chilling-mobile.png')});
+    await page.setViewportSize({width:1366,height:840});
+    await mode('normal');
+    await pressed(toggle,true);
+    assert.equal(await spd(),both);
+    console.log('New picks, S2, undo/redo, draft, runes, both teams and Advanced passed');
+    const saved = await read();
+    for (const preset of [undefined,'off','none','will','shield','both']) {
+      const u=saved.teams[0].units[0];
+      delete u.will;
+      delete u.runeShield;
+      u.chilling=preset;
+      await page.evaluate(([k,c])=>localStorage.setItem(k,JSON.stringify(c)),[key,saved]);
+      await page.reload();
+      const will = ['will','both'].includes(preset);
+      const shield = ['shield','both'].includes(preset);
+      await pressed(toggle,!!preset && preset!=='off');
+      assert.equal((await first()).chilling,preset);
+      const expected = Math.ceil(original.base * 1.15 + (Number(will)+Number(shield))*19.8);
+      assert.equal(await spd(),expected);
+      await edit();
+      assert.equal(await dialog.locator('[data-field=will]').isChecked(),will);
+      assert.equal(await dialog.locator('[data-field=runeShield]').isChecked(),shield);
+      await page.keyboard.press('Escape');
+      if(will || shield){
+        await toggle.click();
+        assert.equal(await spd(),start);
+        await toggle.click();
+        assert.equal(await spd(),expected);
+      }
+    }
+    await page.evaluate(([k,c])=>localStorage.setItem(k,JSON.stringify(c)),[key,saved]);
+    await page.reload();
+    await edit();
+    if (process.argv[2]) await page.locator('#dialog').screenshot({path:path.join(process.argv[2],'chilling-dialog.png')});
+    await dialog.locator('[data-field=will]').uncheck();
+    await commit();
+    assert.equal(await spd(),Math.ceil(original.base * 1.15+19.8));
+    assert.equal((await first()).runeShield,true);
+    assert.ok(!(await first()).will);
+    for (const width of [1366,390,320]) {
+      await page.setViewportSize({width,height:820});
+      await toggle.scrollIntoViewIfNeeded();
+      const bounds = await toggle.boundingBox();
+      assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if (process.argv[2]) await card.screenshot({path:path.join(process.argv[2],'chilling-'+width+'.png')});
+    }
+    assert.deepEqual(errors,[]);
+    console.log('Legacy saves, all preset types and desktop/mobile layout passed');
+  } finally {await browser.close();}
+}
+check().catch(error=>{console.error(error);process.exitCode=1;});

@@ -155,7 +155,7 @@
     for (const file of ['advanced-skills.js','scenario.js','event-editor.js','advanced.js']) await resource(file);
     if (!SwEventEditor.open || !SwScenario.simulate || !SwAdvancedSkills.inherited) throw new Error('Модуль недоступен');
     return SwAdvanced.mount(timeline, {
-      escape, icon, emblem, editUnit, pick, notify,
+      escape, icon, emblem, editUnit, pick, notify, togglePassive,
       view: state => session.view(config,state),
       change: field => { remember(field); advanced.update(config); },
       finish: () => history.finish(),
@@ -218,6 +218,8 @@
         Object.assign(current, chosen);
       } else {
         const next = { ...chosen, boost: 0, artifact: current?.artifact ?? 0, buffTurns: 0 };
+        // Only a new pick opts in. Existing saves without this setting stay off.
+        if (next.monsterId === CHILLING) next.chilling = 'none';
         if (expanded.has(current)) expanded.add(next);
         SwBattle.editRoster(config, side, list => { list[slot] = next; });
       }
@@ -432,7 +434,7 @@
     const passive = SwPassives.definition(u);
     if (!skills.length && !passive) return '';
     const badge = passive ? `<button type="button" class="skill-choice passive-choice" data-action="passive"
-      aria-label="Пассивка · ${escape(u.name)}" aria-description="${passive.hint}" aria-pressed="${!u.passiveOff}"
+      aria-label="Пассивка · ${escape(u.name)}" aria-description="${passive.hint}" aria-pressed="${SwPassives.enabled(u)}"
       data-hint="${passive.hint}&#10;Нажми для переключения">
       <img src="skill-icons/${passive.id}.png" width="32" height="32" alt=""><span aria-hidden="true">П</span>
     </button>` : '';
@@ -446,7 +448,7 @@
 
   function updateSkills(row, unit, side, slot, lockHint) {
     const passive = row.querySelector('.passive-choice');
-    passive?.setAttribute('aria-pressed',String(!unit.passiveOff));
+    passive?.setAttribute('aria-pressed',String(SwPassives.enabled(unit)));
     const buttons = row.querySelectorAll('[data-skill]');
     if (!buttons.length) return;
     const skills = SwBattle.allySkillsFor(unit.monsterId);
@@ -484,20 +486,6 @@
     row.querySelector('[data-field=boost]').value = fmt(unit.boost);
     row.querySelector('[data-field=slowTurns]').value = unit.slowTurns || 'off';
     calculate(true);
-  }
-
-  const chillingOptions = { off: 'Выкл.', none: 'Вкл.', will: 'Will', shield: 'Shield', both: 'Will + Shield' };
-  function chillingControls(u, context) {
-    if (u.monsterId !== CHILLING) return '';
-    return `<div class="chilling">
-      <label>Пассивка
-        <select data-field="chilling" aria-label="Стартовые бафы для пассивки Chilling, ${context}">
-          ${Object.entries(chillingOptions).map(([v, title]) =>
-            `<option value="${v}" ${u.chilling === v ? 'selected' : ''}>${title}</option>`).join('')}
-        </select>
-      </label>
-      <span class="passive-start"></span>
-    </div>`;
   }
 
   function effectIcon(type, hint) {
@@ -563,21 +551,26 @@
     if (u.hammer === 3) extra.push('GREAT');
     if (u.hammer === 2) extra.push('ATK + DEF');
     const passive = SwPassives.definition(u);
-    if (passive && (!u.hammer || u.passiveOff)) extra.push(u.passiveOff ? 'Пассивка выкл.' : passive.speed ? `+${passive.speed} SPD` :
-      u.monsterId === SwPassives.MIRIAM ? 'Баф SPD +10 п. п.' : '+5 SPD за баф');
+    const passiveOff = passive && !SwPassives.enabled(u);
+    if (passiveOff) extra.push('Пассивка выкл.');
+    else if (passive && !u.hammer) extra.push(passive.summary || (passive.speed ? `+${passive.speed} SPD` :
+      u.monsterId === SwPassives.MIRIAM ? 'Баф SPD +10 п. п.' : '+5 SPD за баф'));
     const runes = SwTicks.startingRunes(u);
     if (runes.will) extra.push('Will');
     if (runes.shield) extra.push('Shield');
     if (u.leadOverride != null) extra.push(u.leadOverride === 0 ? 'Без лидерки' : `Лидер ${fmt(u.leadOverride)}%`);
     if (Number.isFinite(u.artifact) && u.artifact > 0) extra.push(`Арт. +${u.artifact}%`);
-    if (u.monsterId === CHILLING && u.chilling === 'none') extra.push('Пассивка');
     const text = [...effects.map(e => e.hint), ...extra].join(' · ');
     const summary = row.querySelector('.effect-summary');
     const compact = effects.length + extra.length > 2;
     const active = row.querySelector('[data-skill][aria-pressed=true] span');
     const badges = effects.map(e => effects.length > 2 ? e.mark : e.compact);
     if (active) badges.unshift(active.textContent);
-    const notes = compact && extra.length > 1 ? [`ещё ${extra.length}`] : extra;
+    let notes = extra;
+    if (compact && extra.length > 1) {
+      notes = passiveOff && u.monsterId === CHILLING
+        ? ['Пассивка выкл.',`ещё ${extra.length-1}`] : [`ещё ${extra.length}`];
+    }
     summary.innerHTML = [...badges,...notes.map(escape)].map(item => `<span>${item}</span>`).join(' ');
     if (!summary.innerHTML) summary.innerHTML = `<span class="base-note">База ${escape(u.base)}</span>`;
     summary.title = text;
@@ -607,7 +600,22 @@
     return `<small class="active-buff${down ? ' slowed' : ''}">${mark}${fmt(frameSpeed(u,f,i))} SPD${turns}${aura}${passive}</small>`;
   }
 
+  // Old saves packed Will and Shield into the passive selector. Split that
+  // preset only when edited, so toggling the passive never removes runes.
+  function splitChillingPreset(unit) {
+    if (unit.monsterId !== CHILLING || !['will','shield','both'].includes(unit.chilling)) return;
+    const {will,shield} = SwTicks.startingRunes(unit);
+    if (will) unit.will = true;
+    if (shield) unit.runeShield = true;
+    unit.chilling = 'none';
+  }
+
   function togglePassive(unit) {
+    if (unit.monsterId === CHILLING) {
+      splitChillingPreset(unit);
+      unit.chilling = SwPassives.enabled(unit) ? 'off' : 'none';
+      return;
+    }
     if (unit.passiveOff) delete unit.passiveOff;
     else unit.passiveOff = true;
   }
@@ -636,13 +644,14 @@
         <option value="2">Обычный · 2 хода</option>
         <option value="3">GREAT · 3 хода</option>
       </select></label><div class="hammer-preview" aria-live="polite"></div>` : '';
-    const check = (key,title) => `<label><input type="checkbox" data-field="${key}" ${unit[key] ? 'checked' : ''}>${title}</label>`;
+    const {will,shield} = SwTicks.startingRunes(unit);
+    const check = (key,title,checked) => `<label><input type="checkbox" data-field="${key}" ${checked ? 'checked' : ''}>${title}</label>`;
     const hasElsharion = team.units.some(u => u.monsterId === SwPassives.ELSHARION);
     const runes = hasElsharion || team.units.some(u => u.monsterId === CHILLING) ? `<fieldset>
       <legend>Стартовые бафы от рун</legend>
-      ${hasElsharion || unit.monsterId === CHILLING ? check('will','Will · себе на 1 ход') : ''}
-      ${check('runeShield','Shield · команде на 3 хода')}
-      <small>Один щит от рун на каждого. Повторные комплекты не добавляют бафов.${unit.monsterId === CHILLING ? ' Если выбрал Will или Shield в пассивке, повторно отмечать их не нужно.' : ''}</small>
+      ${hasElsharion || unit.monsterId === CHILLING ? check('will','Will · себе на 1 ход',will) : ''}
+      ${check('runeShield','Shield · команде на 3 хода',shield)}
+      <small>Один щит от рун на каждого. Повторные комплекты не добавляют бафов.</small>
     </fieldset>` : '';
     if (!passive && !runes) return '';
     return `<div class="passive-controls">
@@ -694,7 +703,6 @@
             Замедление −${SPD_DOWN}%
             <select data-field="slowTurns" aria-label="Замедление SPD, ${context}">${durationOptions(u.slowTurns)}</select>
           </label>
-          ${chillingControls(u,context)}
           ${u.extraTurn || SwBattle.allySkillsFor(u.monsterId).some(s => s.effects.extraTurn)
             ? `<label><input type="checkbox" data-field="extraTurn" ${u.extraTurn ? 'checked' : ''}>Доп. ход на том же тике</label>` : ''}
         </div>
@@ -803,8 +811,6 @@
         const output = row.querySelector('.speed');
         row.querySelector('.mobile-speed').textContent = '';
         const preview = row.querySelector('.preview output');
-        const passive = row.querySelector('.passive-start');
-        if (passive) passive.textContent = '';
         output.textContent = '—';
         preview.textContent = '—';
         preview.removeAttribute('title');
@@ -859,7 +865,6 @@
       if (unit.passive || unit.elsharion || unit.flatPassive) {
         speed.textContent = start;
         speed.title = `Стартовая скорость с пассивкой · ${start} SPD. Открыть расчёт`;
-        if (unit.passive) row.querySelector('.passive-start').textContent = `+${fmt(unit.passive.initial * unit.passive.bonus)} SPD`;
       }
       const active = run.frames.find(f => f.remaining[i]);
       const preview = row.querySelector('.preview output');
@@ -1082,7 +1087,7 @@
       if (field('hammer')) field('hammer').value = String(unit.hammer || 0);
       const passiveHint = root.querySelector('.passive-hint');
       if (passiveHint) {
-        passiveHint.textContent = (unit.passiveOff ? 'Пассивка выключена. ' : 'Пассивка включена. ') + SwPassives.definition(unit).hint;
+        passiveHint.textContent = (SwPassives.enabled(unit) ? 'Пассивка включена. ' : 'Пассивка выключена. ') + SwPassives.definition(unit).hint;
       }
       const active = root.querySelector('[data-skill][aria-pressed=true]');
       root.querySelector('.skill-hint').textContent = pending ? 'Выбери цель навыка' :
@@ -1153,6 +1158,7 @@
         return syncSkill();
       }
       if (key === 'will' || key === 'runeShield') {
+        splitChillingPreset(unit);
         if (input.checked) unit[key] = true;
         else delete unit[key];
         return refresh();
@@ -1176,8 +1182,7 @@
       } else if (key === 'leadOverride') {
         if (input.value === 'team') delete unit[key];
         else unit[key] = +input.value;
-      } else if (key === 'chilling') unit[key] = input.value;
-      else if (key === 'buffTurns') SwBattle.setBuffTurns(team,unit,+input.value || 0);
+      } else if (key === 'buffTurns') SwBattle.setBuffTurns(team,unit,+input.value || 0);
       else if (key === 'slowTurns') {
         unit[key] = +input.value || 0;
         if (!unit[key]) delete unit.slowTarget;
@@ -1499,7 +1504,6 @@
           row.querySelector('[data-field=plus]').value = Math.ceil(unit.base / 4);
         }
       }
-      if (input.dataset.field === 'chilling') unit.chilling = input.value;
       if (input.dataset.field === 'extraTurn') {
         if (input.checked) unit.extraTurn = 1;
         else delete unit.extraTurn;

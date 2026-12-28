@@ -3,15 +3,17 @@
 const SwPassives = (() => {
   'use strict';
   const skills = typeof module !== 'undefined' ? require('./skills') : SwSkills;
-  const ELSHARION = 19214, MIRIAM = 25812;
+  const ELSHARION = 19214, MIRIAM = 25812, CHILLING = 20711;
   const definitions = new Map([
+    [CHILLING, { id:11511, swarfarmId:1398, name:'Чиллинг', summary:'≈19,8 SPD за баф', hint:'Чиллинг получает примерно 19,8 SPD за каждый баф на себе. Will и Shield отметь у владельцев комплектов.' }],
     [ELSHARION, { id:10014, swarfarmId:1771, name:'Эльцарион', hint:'+5 SPD за каждый баф команды, включая свои. Максимум +100 SPD до множителя скорости.' }],
     [10615, { id:1515, swarfarmId:121, name:'Шумар', speed:15, hint:'+15 SPD при полном HP. Потеря HP не моделируется.' }],
     [10635, { id:1565, swarfarmId:5151, name:'Шумар 2A', speed:25, hint:'+25 SPD при полном HP. Потеря HP не моделируется.' }],
     [MIRIAM, { id:15612, swarfarmId:3261, name:'Мириам', hint:'+10 п. п. к активному бафу SPD союзников после расчёта артефактов. Две Мириам не суммируются.' }],
   ]);
   const definition = unit => definitions.get(unit.monsterId);
-  const enabled = unit => !!definition(unit) && !unit.passiveOff;
+  const enabled = unit => unit.monsterId === CHILLING ? !!unit.chilling && unit.chilling !== 'off' :
+    !!definition(unit) && !unit.passiveOff;
   const has = (team,id) => team.units.some(u => u.monsterId === id && enabled(u));
   const targetFields = { boost: 'boostTarget', buffTurns: 'buffTarget', slowTurns: 'slowTarget' };
 
@@ -140,6 +142,6 @@ const SwPassives = (() => {
     return { finish, update };
   }
 
-  return { ELSHARION, MIRIAM, definition, enabled, has, targetFields, matchesSkill, openingGrant, createTracker };
+  return { ELSHARION, MIRIAM, CHILLING, definition, enabled, has, targetFields, matchesSkill, openingGrant, createTracker };
 })();
 if (typeof module !== 'undefined') module.exports = SwPassives;

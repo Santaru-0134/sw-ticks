@@ -121,15 +121,22 @@ const SwAdvanced = (() => {
         <div class="av-units">${team.units.map((unit,slot)=>{
           const id=side+'-'+slot, min=unit.swift?Math.ceil(unit.base/4):0;
           const preset=SwTicks.startingRunes(unit);
+          const chilling=unit.monsterId===SwTicks.CHILLING && SwPassives.definition(unit);
+          const enabled=SwPassives.enabled(unit);
+          const passive=chilling ? button('passive',
+            `<img src="skill-icons/${chilling.id}.png" width="24" height="24" alt="">Пассивка ${enabled?'вкл.':'выкл.'}`,
+            'Пассивка Chilling · '+chilling.summary,
+            `class="av-passive" data-unit="${id}" aria-pressed="${enabled}"`) : '';
           const flags=[unit.swift && 'Swift',preset.will&&'Will',preset.shield&&'Shield',
             unit.artifact&&'Арт. +'+unit.artifact+'%',sc.units?.[unit.uid]?.nemesis && 'Nemesis ×'+sc.units[unit.uid].nemesis,
-            (SwPassives.enabled(unit) || (unit.chilling && unit.chilling!=='off')) && 'Пассивка'].filter(Boolean).join(' · ');
+            !chilling && enabled && 'Пассивка'].filter(Boolean).join(' · ');
           return `<div class="av-card">
             ${button('edit',emblem({...unit,side,slot})+`<span><b>${esc(unit.name)}</b><small>Старт <strong data-base="${id}"></strong> SPD</small></span>`,'Руны и эффекты · '+unit.name,`class="av-person" data-unit="${id}"`)}
             <div class="av-step">${button('minus',icon('minus'),'−1 SPD',`data-unit="${id}"`)}
               <input inputmode="numeric" value="${unit.plus}" maxlength="3" data-plus="${id}" data-min="${min}" aria-label="+SPD · ${esc(unit.name)}">
               ${button('plus',icon('plus'),'+1 SPD',`data-unit="${id}"`)}</div>
-            <small class="av-flags" title="${esc(flags)}">${esc(flags || 'База '+unit.base)}</small></div>`;
+            ${passive}
+            ${flags || !passive ? `<small class="av-flags" title="${esc(flags)}">${esc(flags || 'База '+unit.base)}</small>` : ''}</div>`;
         }).join('') || '<p>Можно считать без этой стороны</p>'}</div></section>`).join('');
       // Keep the live input node during rapid typing.
       const box=find('.av-rosters'), leads=find('.av-leads');
@@ -610,6 +617,12 @@ const SwAdvanced = (() => {
       if (av==='retry')return update(battle);
       if (av==='add') {const s=+btn.dataset.side;return api.pick(s,battle.teams[s].units.length);}
       if (av==='edit')return api.editUnit(side,slot);
+      if (av==='passive') {
+        api.togglePassive(battle.teams[side].units[slot]);
+        api.change();
+        find(`[data-av="passive"][data-unit="${unit}"]`)?.focus({preventScroll:true});
+        return;
+      }
       if (av==='teams') {
         view.folded=!view.folded;
         find('.av-rosters').hidden=view.folded;

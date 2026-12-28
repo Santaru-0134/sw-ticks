@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { frameSpeed, opening, simulate } = require('../public/engine.js');
+const passives = require('../public/passives.js');
 const exampleBattle = require('../tools/battles');
 
 function mirror(plus) {
@@ -103,7 +104,18 @@ test('Susano at the screenshot speed of 355 can be cut after Icaru', () => {
   assert.equal(opening(battle, run).ally, 0);
 });
 
-test('the passive is opt-in and cannot leak into a different monster', () => {
+test('Chilling passive button and simulation agree on all legacy settings', () => {
+  const b = mirror(217);
+  const unit = b.teams[0].units[1];
+  assert.equal(passives.definition(unit).id,11511);
+  for (const [setting,active] of [[undefined,false],['off',false],['none',true],['will',true],['shield',true],['both',true]]) {
+    unit.chilling = setting;
+    assert.equal(passives.enabled(unit),active);
+    assert.equal(!!simulate(b).units[1].passive,active);
+  }
+});
+
+test('a missing legacy setting stays off and cannot leak into a different monster', () => {
   const battle = mirror(217);
   const units = battle.teams[0].units;
   units[0].chilling = 'both';
